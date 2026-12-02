@@ -63,25 +63,22 @@ public sealed class NoteStore(string root)
         {
             var f = ReadNoteFile(id);
             var note = new Note { Id = f.Id, Title = f.Title, Created = f.Created, Modified = f.Modified };
-            foreach (var p in f.Pages)
-            {
-                // Fehlt die Strichdatei, ist das ein Fehler: nie still mit leerer Seite überschreiben.
-                var ink = JsonSerializer.Deserialize<InkFile>(File.ReadAllBytes(InkPath(id, p.Id)), Json)
-                          ?? throw new InvalidDataException("Leere Strichdatei");
-                CheckSchema(ink.Schema);
-                if (p.Background is { } bg && !File.Exists(AssetPath(id, bg.Asset)))
-                    throw new FileNotFoundException("Vorlage fehlt: " + bg.Asset);
-                note.Pages.Add(new NotePage
-                {
-                    Id = p.Id, Width = p.Width, Height = p.Height, Background = p.Background,
-                    Strokes = [.. ink.Strokes.Select(ToStroke)],
-                });
-            }
+            note.Pages.AddRange(f.Pages.Select(p => ReadPage(id, p)));
             return note;
         }
         catch (Exception e) when (e is not RandnotizException)
         {
             throw new RandnotizException("Die Notiz kann nicht gelesen werden. Die Dateien bleiben unverändert.\n" + e.Message, e);
+        }
+    }
+
+    /// <summary>Lädt nur die erste Seite, für die Vorschau in der Übersicht.</summary>
+    public NotePage? LoadFirstPage(Guid id)
+    {
+        // Unter Windows würde eine gerade gelesene Datei das Speichern verhindern, daher gemeinsam sperren.
+        lock (_writeLock)
+        {
+            return ReadNoteFile(id).Pages.FirstOrDefault() is { } first ? ReadPage(id, first) : null;
         }
     }
 
@@ -140,6 +137,21 @@ public sealed class NoteStore(string root)
         CheckSchema(f.Schema);
         if (f.Id != id || f.Title is null || f.Pages is null) throw new InvalidDataException("Ungültige Notizdatei");
         return f;
+    }
+
+    private NotePage ReadPage(Guid noteId, PageFile page)
+    {
+        // Fehlt die Strichdatei, ist das ein Fehler: nie still mit leerer Seite überschreiben.
+        var ink = JsonSerializer.Deserialize<InkFile>(File.ReadAllBytes(InkPath(noteId, page.Id)), Json)
+                  ?? throw new InvalidDataException("Leere Strichdatei");
+        CheckSchema(ink.Schema);
+        if (page.Background is { } background && !File.Exists(AssetPath(noteId, background.Asset)))
+            throw new FileNotFoundException("Vorlage fehlt: " + background.Asset);
+        return new NotePage
+        {
+            Id = page.Id, Width = page.Width, Height = page.Height, Background = page.Background,
+            Strokes = [.. ink.Strokes.Select(ToStroke)],
+        };
     }
 
     private static void CheckSchema(int schema)
