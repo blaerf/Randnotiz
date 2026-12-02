@@ -1,0 +1,176 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Randnotiz.Core;
+
+/// <summary>Ein Ordner je Notiz:
+/// note.json (Titel, Seiten), ink/&lt;Seite&gt;.json (Striche), assets/&lt;sha256&gt;.&lt;ext&gt; (Vorlagen).</summary>
+public sealed class NoteStore(string root)
+{
+    private const int Schema = 1;
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Converters = { new JsonStringEnumConverter() },
+    };
+    private readonly Lock _writeLock = new();
+    private readonly Dictionary<Guid, long> _written = [];
+    private long _version;
+
+    private sealed record NoteFile(int Schema, Guid Id, string Title, DateTimeOffset Created, DateTimeOffset Modified, List<PageFile> Pages);
+    private sealed record PageFile(Guid Id, double Width, double Height, PageBackground? Background);
+    private sealed record InkFile(int Schema, List<StrokeFile> Strokes);
+    private sealed record StrokeFile(Guid Id, uint Argb, float Width, float[] Points);
+
+    /// <summary>Unveränderliche Momentaufnahme; darf in einem anderen Thread geschrieben werden.</summary>
+    public sealed class Snapshot
+    {
+        public required long Version { get; init; }
+        public required Guid NoteId { get; init; }
+        public required byte[] NoteJson { get; init; }
+        public required List<(Guid PageId, System.Collections.Immutable.ImmutableArray<InkStroke> Strokes)> Ink { get; init; }
+    }
+
+    public string Root { get; } = root;
+    private string NoteDir(Guid id) => Path.Combine(Root, id.ToString("N"));
+    public string AssetPath(Guid noteId, string asset) => Path.Combine(NoteDir(noteId), "assets", Path.GetFileName(asset));
+
+    public IReadOnlyList<NoteSummary> List()
+    {
+        if (!Directory.Exists(Root)) return [];
+        var result = new List<NoteSummary>();
+        foreach (var dir in Directory.EnumerateDirectories(Root))
+        {
+            var file = Path.Combine(dir, "note.json");
+            if (!Guid.TryParse(Path.GetFileName(dir), out var id) || !File.Exists(file)) continue;
+            try
+            {
+                var n = ReadNoteFile(id);
+                result.Add(new(id, n.Title, n.Modified, n.Pages.Count, null));
+            }
+            catch (Exception e)
+            {
+                result.Add(new(id, "Beschädigte Notiz", File.GetLastWriteTime(file), 0, e.Message));
+            }
+        }
+        return [.. result.OrderByDescending(n => n.Modified)];
+    }
+
+    public Note Load(Guid id)
+    {
+        try
+        {
+            var f = ReadNoteFile(id);
+            var note = new Note { Id = f.Id, Title = f.Title, Created = f.Created, Modified = f.Modified };
+            foreach (var p in f.Pages)
+            {
+                // Fehlt die Strichdatei, ist das ein Fehler: nie still mit leerer Seite überschreiben.
+                var ink = JsonSerializer.Deserialize<InkFile>(File.ReadAllBytes(InkPath(id, p.Id)), Json)
+                          ?? throw new InvalidDataException("Leere Strichdatei");
+                CheckSchema(ink.Schema);
+                if (p.Background is { } bg && !File.Exists(AssetPath(id, bg.Asset)))
+                    throw new FileNotFoundException("Vorlage fehlt: " + bg.Asset);
+                note.Pages.Add(new NotePage
+                {
+                    Id = p.Id, Width = p.Width, Height = p.Height, Background = p.Background,
+                    Strokes = [.. ink.Strokes.Select(ToStroke)],
+                });
+            }
+            return note;
+        }
+        catch (Exception e) when (e is not RandnotizException)
+        {
+            throw new RandnotizException("Die Notiz kann nicht gelesen werden. Die Dateien bleiben unverändert.\n" + e.Message, e);
+        }
+    }
+
+    public void Save(Note note) => Write(Capture(note, note.Pages.Select(p => p.Id)));
+
+    public Snapshot Capture(Note note, IEnumerable<Guid> dirtyPages)
+    {
+        var dirty = dirtyPages.ToHashSet();
+        var file = new NoteFile(Schema, note.Id, note.Title, note.Created, note.Modified,
+            [.. note.Pages.Select(p => new PageFile(p.Id, p.Width, p.Height, p.Background))]);
+        return new Snapshot
+        {
+            Version = Interlocked.Increment(ref _version),
+            NoteId = note.Id,
+            NoteJson = JsonSerializer.SerializeToUtf8Bytes(file, Json),
+            Ink = [.. note.Pages.Where(p => dirty.Contains(p.Id)).Select(p => (p.Id, p.Strokes))],
+        };
+    }
+
+    public void Write(Snapshot s)
+    {
+        lock (_writeLock)
+        {
+            // Eine ältere Momentaufnahme darf eine neuere nie überschreiben.
+            if (_written.GetValueOrDefault(s.NoteId) > s.Version) return;
+            Directory.CreateDirectory(Path.Combine(NoteDir(s.NoteId), "ink"));
+            foreach (var (pageId, strokes) in s.Ink)
+            {
+                var ink = new InkFile(Schema, [.. strokes.Select(ToFile)]);
+                AtomicWrite(InkPath(s.NoteId, pageId), JsonSerializer.SerializeToUtf8Bytes(ink, Json));
+            }
+            AtomicWrite(Path.Combine(NoteDir(s.NoteId), "note.json"), s.NoteJson);
+            _written[s.NoteId] = s.Version;
+        }
+    }
+
+    /// <summary>Legt eine Vorlage ab und liefert ihren Namen.</summary>
+    public string AddAsset(Guid noteId, byte[] data, string extension)
+    {
+        var name = Convert.ToHexStringLower(SHA256.HashData(data)) + extension;
+        var path = AssetPath(noteId, name);
+        lock (_writeLock)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            if (!File.Exists(path)) AtomicWrite(path, data);
+        }
+        return name;
+    }
+
+    private string InkPath(Guid noteId, Guid pageId) => Path.Combine(NoteDir(noteId), "ink", pageId.ToString("N") + ".json");
+
+    private NoteFile ReadNoteFile(Guid id)
+    {
+        var f = JsonSerializer.Deserialize<NoteFile>(File.ReadAllBytes(Path.Combine(NoteDir(id), "note.json")), Json)
+                ?? throw new InvalidDataException("Leere Notizdatei");
+        CheckSchema(f.Schema);
+        if (f.Id != id || f.Title is null || f.Pages is null) throw new InvalidDataException("Ungültige Notizdatei");
+        return f;
+    }
+
+    private static void CheckSchema(int schema)
+    {
+        if (schema != Schema) throw new InvalidDataException($"Unbekannte Dateiversion {schema}");
+    }
+
+    private static StrokeFile ToFile(InkStroke s)
+    {
+        var pts = new float[s.Points.Length * 3];
+        for (var i = 0; i < s.Points.Length; i++)
+            (pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]) = (s.Points[i].X, s.Points[i].Y, s.Points[i].Pressure);
+        return new(s.Id, s.Argb, s.Width, pts);
+    }
+
+    private static InkStroke ToStroke(StrokeFile f)
+    {
+        if (f.Points.Length == 0 || f.Points.Length % 3 != 0) throw new InvalidDataException("Ungültiger Strich");
+        return new(f.Id, f.Argb, f.Width,
+            [.. f.Points.Chunk(3).Select(p => new InkPoint(p[0], p[1], Math.Clamp(p[2], 0, 1)))]);
+    }
+
+    /// <summary>Schreibt vollständig in eine Nebendatei und tauscht sie dann aus.</summary>
+    public static void AtomicWrite(string path, byte[] data)
+    {
+        var temp = path + ".tmp";
+        using (var fs = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            fs.Write(data);
+            fs.Flush(flushToDisk: true);
+        }
+        File.Move(temp, path, overwrite: true);
+    }
+}

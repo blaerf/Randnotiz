@@ -1,0 +1,45 @@
+<UserControl x:Class="Randnotiz.App.EditorView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Randnotiz.App">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="8,4">
+      <StackPanel>
+        <DockPanel>
+          <Button DockPanel.Dock="Left" Content="‹ Übersicht" Click="OnBack" />
+          <Button DockPanel.Dock="Right" x:Name="ExportButton" Content="Als PDF exportieren" Click="OnExport" />
+          <Button DockPanel.Dock="Right" x:Name="ImportButton" Content="Importieren" Click="OnImport" />
+          <TextBlock DockPanel.Dock="Right" x:Name="Status" FontSize="17" VerticalAlignment="Center" Margin="12,0" MinWidth="110" />
+          <TextBox x:Name="TitleBox" FontSize="22" MinHeight="60" MinWidth="120" Margin="4" Padding="8,0" VerticalContentAlignment="Center" BorderThickness="2" BorderBrush="{StaticResource Line}" MaxLength="200" LostKeyboardFocus="OnTitleDone" KeyDown="OnTitleKey" />
+        </DockPanel>
+        <WrapPanel>
+          <RadioButton x:Name="PenTool" GroupName="Tool" Content="Stift" IsChecked="True" Checked="OnTool" />
+          <RadioButton x:Name="EraserTool" GroupName="Tool" Content="Radierer" Checked="OnTool" />
+          <RadioButton x:Name="HandTool" GroupName="Tool" Content="Verschieben" Checked="OnTool" />
+          <Button x:Name="UndoButton" Content="Rückgängig" Click="OnUndo" IsEnabled="False" />
+          <StackPanel x:Name="Swatches" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0" />
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Button Content="−" FontSize="28" Click="OnThinner" />
+            <Grid Width="104"><Ellipse x:Name="WidthDot" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,6,0,0" />
+              <TextBlock x:Name="WidthText" FontSize="17" HorizontalAlignment="Center" VerticalAlignment="Bottom" /></Grid>
+            <Button Content="+" FontSize="28" Click="OnThicker" />
+          </StackPanel>
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+    <Border DockPanel.Dock="Bottom" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="8,2">
+      <WrapPanel HorizontalAlignment="Center">
+        <Button x:Name="PrevButton" Content="‹ Vorige" Click="OnPrev" />
+        <TextBlock x:Name="PageText" VerticalAlignment="Center" TextAlignment="Center" MinWidth="130" />
+        <Button x:Name="NextButton" Content="Nächste ›" Click="OnNext" />
+        <Button Content="Leere Seite einfügen" Click="OnAddPage" />
+        <Button Content="−" FontSize="28" Click="OnZoomOut" AutomationProperties.Name="Verkleinern" />
+        <Button Content="Ganze Seite" Click="OnFitPage" />
+        <Button Content="Breite" Click="OnFitWidth" />
+        <Button Content="+" FontSize="28" Click="OnZoomIn" AutomationProperties.Name="Vergrößern" />
+      </WrapPanel>
+    </Border>
+    <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" PanningMode="Both" Focusable="False" SizeChanged="OnScrollerSize">
+      <Border Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center" BorderBrush="{StaticResource Line}" BorderThickness="1">
+        <local:InkSurface x:Name="Surface" />
+      </Border>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

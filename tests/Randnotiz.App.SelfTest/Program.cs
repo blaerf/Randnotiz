@@ -1,0 +1,195 @@
+// Bedient die echte Oberfläche einmal komplett durch: anlegen, schreiben, radieren, Undo,
+// importieren, speichern, schließen, neu öffnen, exportieren. Legt Bildschirmfotos im Ordner args[0] ab.
+// Stiftereignisse kommen hier nicht vom Windows-Treiber; Punkte mit Druck gehen direkt an die Schreibfläche.
+using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Randnotiz.App;
+using Randnotiz.Core;
+using Randnotiz.Core.Tests;
+using SkiaSharp;
+
+namespace Randnotiz.App.SelfTest;
+
+public static class Program
+{
+    private static string _out = "";
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        _out = Path.GetFullPath(args.Length > 0 ? args[0] : "selftest");
+        if (Directory.Exists(_out) && Directory.EnumerateFileSystemEntries(_out).Any()) { Console.WriteLine("Ausgabeordner ist nicht leer: " + _out); return 2; }
+        Directory.CreateDirectory(_out);
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/Randnotiz;component/Theme.xaml", UriKind.Relative) });
+        var code = 1;
+        app.Startup += async (_, _) =>
+        {
+            try { await Run(); code = 0; Console.WriteLine("SELFTEST OK"); }
+            catch (Exception e) { Console.WriteLine("SELFTEST FEHLER\n" + e); }
+            app.Shutdown();
+        };
+        app.Run();
+        return code;
+    }
+
+    private static async Task Run()
+    {
+        var store = new NoteStore(Path.Combine(_out, "data"));
+        var pdf = Path.Combine(_out, "Skript.pdf");
+        var jpg = Path.Combine(_out, "Foto.jpg");
+        File.WriteAllBytes(pdf, TestFiles.Pdf());
+        File.WriteAllBytes(jpg, TestFiles.Image(800, 500, SKEncodedImageFormat.Jpeg));
+
+        var win = new MainWindow(store) { WindowState = WindowState.Normal, Width = 1440, Height = 940, Left = 0, Top = 0 };
+        win.Show();
+        await Settle();
+        Shot(win, "1-uebersicht-leer");
+
+        // Leere Notiz, schreiben mit wechselndem Druck
+        Click(win, "NewButton");
+        await Settle();
+        var ed = win.Editor!;
+        var surface = Find<InkSurface>(ed, "Surface");
+        Wave(surface, 200);
+        Wave(surface, 400);
+        Check(Page(ed).Strokes.Length == 2, "zwei Striche");
+        Check(Page(ed).Strokes[0].Points.Select(p => p.Pressure).Distinct().Count() > 10, "Druckwerte bleiben erhalten");
+
+        // Radieren und Rückgängig über den sichtbaren Knopf
+        Select(ed, "EraserTool");
+        Check(surface.Tool == InkTool.Eraser, "Radierer gewählt");
+        surface.Begin(InkTool.Eraser, [new(400, 100, .5f)], default);
+        surface.Continue([new(400, 600, .5f)], default);
+        surface.FinishInput();
+        Check(Page(ed).Strokes.Length == 4, "Radierer teilt beide Striche");
+        await Settle();
+        Shot(win, "2-radiert");
+        Click(win, "UndoButton");
+        Check(Page(ed).Strokes.Length == 2, "Rückgängig stellt Striche her");
+        Select(ed, "PenTool");
+
+        // Import in die geöffnete Notiz
+        await win.ImportIntoOpenAsync(jpg);
+        Check(ed.Note.Pages.Count == 2 && ed.PageIndex == 1 && Page(ed).Background!.Kind == BackgroundKind.Image, "Grafik eingefügt");
+        await win.ImportIntoOpenAsync(pdf);
+        Check(ed.Note.Pages.Count == 6, "PDF eingefügt");
+        Check(ed.Note.Pages.Skip(2).Select(p => p.Background!.PageIndex).SequenceEqual([0, 1, 2, 3]), "Seitenreihenfolge");
+        for (var i = 0; i < 4; i++)
+        {
+            await WaitFor(() => ed.BackgroundReady);
+            Wave(surface, 120);
+            await Settle();
+            Shot(win, $"3-pdf-seite-{i + 1}");
+            if (i < 3) Click(win, "NextButton");
+        }
+
+        // Automatisch speichern (ohne Zutun), dann schließen
+        await WaitFor(() => Find<TextBlock>(ed, "Status").Text == "Gespeichert");
+        Check(store.Load(ed.Note.Id).Pages[5].Strokes.Length == 1, "automatisch gespeichert");
+        Find<TextBox>(ed, "TitleBox").Text = "Mathe: Übung 1";
+        var id = ed.Note.Id;
+        var before = ed.Note.Pages.Select(p => p.Strokes.Sum(s => s.Points.Length)).ToList();
+        Check(await win.CloseEditorAsync(), "Notiz geschlossen");
+
+        // Import aus der Übersicht erstellt eine neue Notiz
+        await win.ImportAsNoteAsync(pdf);
+        Check(win.Editor!.Note.Title == "Skript" && win.Editor.Note.Pages.Count == 4, "Import als neue Notiz");
+        await win.CloseEditorAsync();
+        await Settle();
+        Shot(win, "4-uebersicht");
+        win.Close();
+        Check(!win.IsVisible, "Fenster geschlossen");
+
+        // Neues Fenster, neuer Speicher: alles noch da
+        var store2 = new NoteStore(store.Root);
+        var win2 = new MainWindow(store2) { WindowState = WindowState.Normal, Width = 960, Height = 1000, Left = 0, Top = 0 };
+        win2.Show();
+        win2.OpenNote(id);
+        var again = win2.Editor!;
+        Check(again.Note.Title == "Mathe: Übung 1", "Titel erhalten");
+        Check(again.Note.Pages.Select(p => p.Strokes.Sum(s => s.Points.Length)).SequenceEqual(before), "alle Punkte erhalten");
+        await WaitFor(() => again.BackgroundReady);
+        await Settle();
+        Shot(win2, "5-wieder-geoeffnet-hochformat");
+        again.ShowPage(2);
+        await WaitFor(() => again.BackgroundReady);
+        await Settle();
+        Shot(win2, "6-pdf-hochformat");
+
+        // Export
+        var export = Path.Combine(_out, "export.pdf");
+        Check(await win2.ExportOpenAsync(export), "Export");
+        var check = Importer.ImportAsNote(store2, export);
+        Check(check.Pages.Count == 6, "Export hat alle Seiten");
+        using (var r = new BackgroundRenderer(store2))
+        {
+            var img = r.Render(check.Id, check.Pages[2], 1)!;
+            Check(TestFiles.Near((255, 0, 0), TestFiles.At(img, .02, .02)), "Vorlage im Export");
+            var dark = Enumerable.Range(0, img.Bgra.Length / 4).Count(i => img.Bgra[i * 4] < 80 && img.Bgra[i * 4 + 1] < 80 && img.Bgra[i * 4 + 2] < 80);
+            Check(dark > 200, "Striche im Export");
+        }
+
+        // Letzte Änderung und sofort schließen: darf nicht verloren gehen
+        again.ShowPage(1);
+        Wave(Find<InkSurface>(again, "Surface"), 300);
+        win2.Close();
+        await WaitFor(() => !win2.IsVisible);
+        Check(new NoteStore(store.Root).Load(id).Pages[1].Strokes.Length == 1, "Strich direkt vor dem Schließen gespeichert");
+    }
+
+    private static NotePage Page(EditorView ed) => ed.Note.Pages[ed.PageIndex];
+
+    private static void Wave(InkSurface s, float y)
+    {
+        s.Begin(InkTool.Pen, [new(80, y, 0)], default);
+        s.Continue(Enumerable.Range(1, 200).Select(i => new InkPoint(80 + i * 3, y + 60 * MathF.Sin(i / 12f), i / 200f)), default);
+        s.FinishInput();
+    }
+
+    private static T Find<T>(FrameworkElement root, string name) where T : class => root.FindName(name) as T ?? throw new Exception("Nicht gefunden: " + name);
+
+    private static void Click(MainWindow win, string name)
+    {
+        var view = (FrameworkElement?)win.Editor ?? win.Library!;
+        var b = Find<Button>(view, name);
+        Check(b.IsEnabled && b.ActualHeight >= 56, name + " ist bedienbar und groß genug");
+        ((IInvokeProvider)new ButtonAutomationPeer(b)).Invoke();
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+    }
+
+    private static void Select(EditorView ed, string name) => ((ISelectionItemProvider)new RadioButtonAutomationPeer(Find<RadioButton>(ed, name))).Select();
+
+    private static async Task Settle()
+    {
+        await Task.Delay(250);
+        await Dispatcher.CurrentDispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+    }
+
+    private static async Task WaitFor(Func<bool> done)
+    {
+        for (var i = 0; i < 200; i++) { if (done()) return; await Task.Delay(50); }
+        throw new Exception("Zeitüberschreitung");
+    }
+
+    private static void Check(bool ok, string what)
+    {
+        if (!ok) throw new Exception("Fehlgeschlagen: " + what);
+        Console.WriteLine("ok  " + what);
+    }
+
+    private static void Shot(Window w, string name)
+    {
+        var root = (FrameworkElement)w.Content;
+        var bmp = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        bmp.Render(root);
+        var enc = new PngBitmapEncoder { Frames = { BitmapFrame.Create(bmp) } };
+        using var f = File.Create(Path.Combine(_out, name + ".png"));
+        enc.Save(f);
+    }
+}
