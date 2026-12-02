@@ -278,7 +278,7 @@ internal static class ObjectTests
     /// <summary>Der Teststift kennt nur ganze Bildpunkte, daher ein kleiner Spielraum.</summary>
     private static bool Near(double a, double b, double tolerance = 4) => Math.Abs(a - b) <= tolerance;
 
-    private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+    internal static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
         {

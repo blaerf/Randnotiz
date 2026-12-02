@@ -12,6 +12,7 @@ public enum FlushResult { NothingOpen, Saved, Failed }
 public partial class MainWindow : Window
 {
     private readonly NoteStore _store;
+    private readonly FolderStore _folders;
     private readonly BrowseView _browse;
     private Task<bool> _leaveTask = Task.FromResult(true);
     private bool _closeNow, _busy, _leaving, _exitQueued;
@@ -24,7 +25,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         _store = store;
-        _browse = new BrowseView(store);
+        _folders = new FolderStore(store);
+        _browse = new BrowseView(store, _folders);
         _browse.Library.NewRequested += CreateNote;
         _browse.Library.ImportRequested += async () => { if (PickImport() is { } file) await ImportAsNoteAsync(file); };
         _browse.Library.OpenRequested += OpenNote;
@@ -40,14 +42,20 @@ public partial class MainWindow : Window
     public void ShowLibrary()
     {
         _browse.ShowNotes();
-        _browse.Library.Reload();
+        _browse.Reload();
         Host.Content = _browse;
     }
 
     public void CreateNote()
     {
         var note = new Note { Title = "Notiz vom " + DateTime.Now.ToString("dd.MM.yyyy, HH:mm"), Pages = { new NotePage() } };
-        Guard(() => { _store.Save(note); ShowEditor(note); });
+        Guard(() => { _store.Save(note); PutIntoOpenFolder(note); ShowEditor(note); });
+    }
+
+    /// <summary>Neue Notizen landen im geöffneten Ordner. Gelingt das nicht, stehen sie unter „Alle Notizen“.</summary>
+    private void PutIntoOpenFolder(Note note)
+    {
+        if (_browse.Library.Scope.FolderId is { } folder) Guard(() => _folders.MoveNote(note.Id, folder));
     }
 
     public void OpenNote(Guid id) => Guard(() => ShowEditor(_store.Load(id)));
@@ -55,7 +63,9 @@ public partial class MainWindow : Window
     public async Task ImportAsNoteAsync(string file)
     {
         var note = await RunBusyAsync("Datei wird importiert …", () => Importer.ImportAsNote(_store, file));
-        if (note is not null) ShowEditor(note);
+        if (note is null) return;
+        PutIntoOpenFolder(note);
+        ShowEditor(note);
     }
 
     /// <summary>Fügt eine Grafik oder ausgewählte PDF-Seiten als neue Notizseiten hinter der angezeigten ein.</summary>

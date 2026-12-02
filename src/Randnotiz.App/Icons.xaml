@@ -28,4 +28,8 @@
   <Geometry x:Key="IconObject">M5,5 H19 V19 H5 Z M3,3 H7 V7 H3 Z M17,3 H21 V7 H17 Z M3,17 H7 V21 H3 Z M17,17 H21 V21 H17 Z</Geometry>
   <Geometry x:Key="IconPicture">M4,5 H20 V19 H4 Z M4,16 L9,11 L13,15 L16,12 L20,16 M15.5,7.5 A1.2,1.2 0 1 1 15.49,7.5 Z</Geometry>
   <Geometry x:Key="IconDelete">M4,7 H20 M9,7 V4 H15 V7 M6,7 L7,21 H17 L18,7 M10,11 V17 M14,11 V17</Geometry>
+  <Geometry x:Key="IconKeyboard">M2,6 H22 V18 H2 Z M6,10 H6.1 M10,10 H10.1 M14,10 H14.1 M18,10 H18.1 M7,14.5 H17</Geometry>
+  <Geometry x:Key="IconClose">M6,6 L18,18 M18,6 L6,18</Geometry>
+  <Geometry x:Key="IconLeft">M20,12 H4 M11,5 L4,12 L11,19</Geometry>
+  <Geometry x:Key="IconRight">M4,12 H20 M13,5 L20,12 L13,19</Geometry>
 </ResourceDictionary>

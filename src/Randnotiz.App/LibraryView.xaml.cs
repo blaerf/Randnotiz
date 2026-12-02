@@ -1,14 +1,21 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
 using Randnotiz.Core;
 
 namespace Randnotiz.App;
 
-public enum LibraryFilter { All, Recent }
+/// <summary>Was die Übersicht ohne Suche zeigt: alle Notizen, die letzten oder einen Ordner.</summary>
+public sealed record LibraryScope(bool OnlyRecent, Guid? FolderId)
+{
+    public static readonly LibraryScope All = new(false, null);
+    public static readonly LibraryScope Recent = new(true, null);
+    public static LibraryScope Folder(Guid id) => new(false, id);
+}
 
-/// <summary>Übersicht der Notizen mit Titelsuche, als Kacheln oder als Liste.</summary>
+/// <summary>Übersicht der Notizen und Unterordner mit Titelsuche über alle Notizen, als Kacheln oder als Liste.</summary>
 public partial class LibraryView : UserControl
 {
     private const double MinCardWidth = 340;
@@ -19,15 +26,18 @@ public partial class LibraryView : UserControl
         DependencyProperty.Register(nameof(CardColumns), typeof(int), typeof(LibraryView), new PropertyMetadata(2));
 
     /// <summary>Eine Notiz in der Anzeige. Die Vorschau wird nachgereicht.</summary>
-    private sealed class Entry(NoteSummary note) : INotifyPropertyChanged
+    private sealed class Entry(NoteSummary note, string folderPath) : INotifyPropertyChanged
     {
         private BitmapSource? _preview;
 
         public event PropertyChangedEventHandler? PropertyChanged;
         public NoteSummary Note { get; } = note;
         public string Title => Note.Title;
+        public string MenuName => "Notiz verwalten: " + Title;
         public string Date { get; } = NoteDate.Format(note.Modified.LocalDateTime, DateTime.Now);
-        public string Detail { get; } = note.Error is { } error
+        public string Detail { get; } = DescribePages(note) + (folderPath.Length > 0 ? " · " + folderPath : "");
+
+        private static string DescribePages(NoteSummary note) => note.Error is { } error
             ? "Nicht lesbar: " + error
             : $"{note.PageCount} {(note.PageCount == 1 ? "Seite" : "Seiten")}";
 
@@ -44,11 +54,13 @@ public partial class LibraryView : UserControl
 
     private readonly NoteStore _store;
     private List<Entry> _entries = [];
-    private LibraryFilter _filter;
+    private readonly FolderStore _folders;
+    private LibraryScope _scope = LibraryScope.All;
     private CancellationTokenSource _previewLoading = new();
 
     public event Action? NewRequested, ImportRequested;
-    public event Action<Guid>? OpenRequested;
+    public event Action<Guid>? OpenRequested, FolderOpened, FolderMenuRequested;
+    public event Action<NoteSummary>? NoteMenuRequested;
 
     public int CardColumns
     {
@@ -56,16 +68,26 @@ public partial class LibraryView : UserControl
         set => SetValue(CardColumnsProperty, value);
     }
 
-    public LibraryFilter Filter
+    public LibraryScope Scope
     {
-        get => _filter;
-        set { _filter = value; ShowEntries(); }
+        get => _scope;
+        set
+        {
+            _scope = value;
+            OpenFolderParent = _folders.Find(value.FolderId)?.ParentId;
+            ShowEntries();
+        }
     }
 
-    public LibraryView(NoteStore store)
+    /// <summary>Der Ordner über dem geöffneten, auch wenn der geöffnete inzwischen gelöscht ist.</summary>
+    public Guid? OpenFolderParent { get; private set; }
+
+    public LibraryView(NoteStore store, FolderStore folders)
     {
         InitializeComponent();
         _store = store;
+        _folders = folders;
+        Keyboard.Target = SearchBox;
         ApplyViewChoice();
         ShowEntries();
     }
@@ -74,7 +96,7 @@ public partial class LibraryView : UserControl
     public void Reload()
     {
         var known = _entries.Where(e => e.Preview is not null).ToDictionary(e => (e.Note.Id, e.Note.Modified), e => e.Preview);
-        _entries = [.. _store.List().Select(n => new Entry(n) { Preview = known.GetValueOrDefault((n.Id, n.Modified)) })];
+        _entries = [.. _store.List().Select(n => new Entry(n, _folders.PathOf(_folders.FolderOf(n.Id))) { Preview = known.GetValueOrDefault((n.Id, n.Modified)) })];
         ShowEntries();
         _ = LoadPreviewsAsync();
     }
@@ -85,22 +107,51 @@ public partial class LibraryView : UserControl
     private void ShowEntries()
     {
         var search = SearchBox.Text.Trim();
-        var oldest = DateTimeOffset.Now - RecentSpan;
+        var isSearching = search.Length > 0;
+        // Die Suche geht immer durch alle Notizen, egal welcher Ordner offen ist.
         var visible = _entries
-            .Where(e => _filter == LibraryFilter.All || e.Note.Modified >= oldest)
-            .Where(e => e.Title.Contains(search, StringComparison.CurrentCultureIgnoreCase))
+            .Where(e => isSearching ? e.Title.Contains(search, StringComparison.CurrentCultureIgnoreCase) : IsInScope(e.Note))
             .ToList();
+        var folder = isSearching ? null : _folders.Find(_scope.FolderId);
 
         Notes.ItemsSource = visible;
-        Heading.Text = _filter == LibraryFilter.All ? "Alle Notizen" : "Zuletzt verwendet";
+        Heading.Text = isSearching ? "Suche in allen Notizen" : folder?.Name ?? (_scope.OnlyRecent ? "Zuletzt verwendet" : "Alle Notizen");
+        ParentPath.Text = _folders.PathOf(folder?.ParentId);
+        ParentPath.Visibility = ParentPath.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        FolderMenuButton.Visibility = folder is null ? Visibility.Collapsed : Visibility.Visible;
+        ShowSubfolders(folder);
         Empty.Visibility = visible.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Empty.Text = EmptyText(search);
+        Empty.Text = EmptyText(search, folder);
     }
 
-    private string EmptyText(string search)
+    private bool IsInScope(NoteSummary note)
+    {
+        if (_scope.FolderId is { } folder) return _folders.FolderOf(note.Id) == folder;
+        return !_scope.OnlyRecent || note.Modified >= DateTimeOffset.Now - RecentSpan;
+    }
+
+    private void ShowSubfolders(NoteFolder? folder)
+    {
+        Subfolders.Children.Clear();
+        if (folder is null) return;
+        foreach (var child in _folders.Children(folder.Id))
+        {
+            var button = new Button
+            {
+                Tag = FindResource("IconFolder"), MinHeight = 64, MaxWidth = 340,
+                Content = new TextBlock { Text = child.Name, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 270 },
+            };
+            AutomationProperties.SetName(button, "Unterordner " + child.Name);
+            button.Click += (_, _) => FolderOpened?.Invoke(child.Id);
+            Subfolders.Children.Add(button);
+        }
+    }
+
+    private string EmptyText(string search, NoteFolder? folder)
     {
         if (_entries.Count == 0) return "Noch keine Notizen. Tippe oben auf „Neue Notiz“.";
         if (search.Length > 0) return "Kein Titel passt zu dieser Suche.";
+        if (folder is not null) return "In diesem Ordner liegen keine Notizen.";
         return "In den letzten 7 Tagen wurde keine Notiz bearbeitet.";
     }
 
@@ -147,8 +198,26 @@ public partial class LibraryView : UserControl
     private void OnSearch(object s, TextChangedEventArgs e)
     {
         SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ClearSearchButton.Visibility = SearchBox.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         ShowEntries();
     }
+
+    public void ClearSearch() => SearchBox.Clear();
+
+    private void OnClearSearch(object s, RoutedEventArgs e) => ClearSearch();
+
+    private void OnKeyboard(object s, RoutedEventArgs e)
+    {
+        KeyboardArea.Visibility = KeyboardArea.IsVisible ? Visibility.Collapsed : Visibility.Visible;
+        SearchBox.Focus();
+    }
+
+    private void OnFolderMenu(object s, RoutedEventArgs e)
+    {
+        if (_scope.FolderId is { } id) FolderMenuRequested?.Invoke(id);
+    }
+
+    private void OnNoteMenu(object s, RoutedEventArgs e) => NoteMenuRequested?.Invoke(((Entry)((FrameworkElement)s).DataContext).Note);
 
     private void OnNew(object s, RoutedEventArgs e)
     {
