@@ -86,6 +86,33 @@ public sealed class NoteStore(string root)
         }
     }
 
+    public bool Exists(Guid id) => File.Exists(Path.Combine(NoteDir(id), "note.json"));
+
+    /// <summary>Ändert nur den Titel in note.json. Seiten, Objekte und Striche bleiben, wie sie sind.
+    /// Die Notiz darf dabei nicht im Editor geöffnet sein.</summary>
+    public void Rename(Guid id, string title)
+    {
+        title = title.Trim();
+        if (title.Length == 0) throw new RandnotizException("Bitte einen Namen eingeben.");
+        if (title.Length > Note.MaxTitleLength) throw new RandnotizException($"Der Titel darf höchstens {Note.MaxTitleLength} Zeichen lang sein.");
+        try
+        {
+            lock (_writeLock)
+            {
+                var file = ReadNoteFile(id);
+                if (file.Title == title) return;
+                file = file with { Title = title, Modified = DateTimeOffset.Now };
+                AtomicWrite(Path.Combine(NoteDir(id), "note.json"), JsonSerializer.SerializeToUtf8Bytes(file, Json));
+                // Eine ältere Momentaufnahme darf den neuen Titel nicht überschreiben.
+                _written[id] = Interlocked.Increment(ref _version);
+            }
+        }
+        catch (Exception e) when (e is not RandnotizException)
+        {
+            throw new RandnotizException("Die Notiz konnte nicht umbenannt werden.\n" + e.Message, e);
+        }
+    }
+
     public void Save(Note note) => Write(Capture(note, note.Pages.Select(p => p.Id)));
 
     public Snapshot Capture(Note note, IEnumerable<Guid> dirtyPages)

@@ -35,6 +35,8 @@ public sealed class NotePage
 
 public sealed class Note
 {
+    public const int MaxTitleLength = 200;
+
     public Guid Id { get; init; } = Guid.NewGuid();
     public string Title { get; set; } = "";
     public DateTimeOffset Created { get; init; } = DateTimeOffset.Now;
