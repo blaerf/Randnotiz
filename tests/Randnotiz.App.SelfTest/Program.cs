@@ -5,6 +5,8 @@ using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -75,6 +77,7 @@ public static class Program
         Click(win, "UndoButton");
         Check(Page(ed).Strokes.Length == 2, "Rückgängig stellt Striche her");
         Select(ed, "PenTool");
+        await CheckPenMenu(win, ed);
 
         // Import in die geöffnete Notiz
         await win.ImportIntoOpenAsync(jpg);
@@ -88,7 +91,7 @@ public static class Program
             Wave(surface, 120);
             await Settle();
             Shot(win, $"3-pdf-seite-{i + 1}");
-            if (i < 3) Click(win, "NextButton");
+            if (i < 3) Find<ListBox>(ed, "PageList").SelectedIndex++;
         }
 
         // Automatisch speichern (ohne Zutun), dann schließen
@@ -103,8 +106,11 @@ public static class Program
         await win.ImportAsNoteAsync(pdf);
         Check(win.Editor!.Note.Title == "Skript" && win.Editor.Note.Pages.Count == 4, "Import als neue Notiz");
         await win.CloseEditorAsync();
-        await Settle();
+        var library = win.Library!;
+        await WaitFor(() => Find<ItemsControl>(library, "Notes").Items.Count == 2);
+        await Task.Delay(1500); // Vorschaubilder
         Shot(win, "4-uebersicht");
+        await CheckLibrary(win, library);
         win.Close();
         Check(!win.IsVisible, "Fenster geschlossen");
 
@@ -143,6 +149,61 @@ public static class Program
         win2.Close();
         await WaitFor(() => !win2.IsVisible);
         Check(new NoteStore(store.Root).Load(id).Pages[1].Strokes.Length == 1, "Strich direkt vor dem Schließen gespeichert");
+    }
+
+    private static async Task CheckPenMenu(MainWindow win, EditorView ed)
+    {
+        var pen = Find<RadioButton>(ed, "PenTool");
+        var menu = Find<Popup>(ed, "PenMenu");
+        var press = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent };
+        pen.RaiseEvent(press);
+        pen.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Check(menu.IsOpen, "zweiter Tipp auf Stift öffnet die Einstellungen");
+        Find<Slider>(ed, "WidthSlider").Value = 2.5;
+        ((RadioButton)Find<WrapPanel>(ed, "Swatches").Children[1]).IsChecked = true;
+        await Settle();
+        Shot((FrameworkElement)menu.Child, "2b-stiftmenue");
+        Find<CheckBox>(ed, "PressureSwitch").IsChecked = false;
+
+        var surface = Find<InkSurface>(ed, "Surface");
+        Wave(surface, 600);
+        Check(!menu.IsOpen, "Schreiben schließt das Menü");
+        var stroke = Page(ed).Strokes[^1];
+        Check(stroke.Argb == 0xFF0B47D9 && Math.Abs(stroke.Width - 2.5 / 25.4 * 96) < 0.01, "Farbe und Strichstärke übernommen");
+        Check(stroke.Points.All(p => p.Pressure == 0.5f), "ohne Stiftdruck bleibt die Breite gleich");
+        await Task.Delay(1500); // Seitenvorschau
+        Shot(win, "2c-ohne-stiftdruck");
+        Click(win, "UndoButton");
+        Find<CheckBox>(ed, "PressureSwitch").IsChecked = true;
+        Find<Slider>(ed, "WidthSlider").Value = 0.5;
+        ((RadioButton)Find<WrapPanel>(ed, "Swatches").Children[0]).IsChecked = true;
+    }
+
+    private static async Task CheckLibrary(MainWindow win, LibraryView library)
+    {
+        var notes = Find<ItemsControl>(library, "Notes");
+        var search = Find<TextBox>(library, "SearchBox");
+        search.Text = "skr";
+        Check(notes.Items.Count == 1, "Suche findet Titel ohne Rücksicht auf Groß und Klein");
+        search.Text = "gibt es nicht";
+        Check(notes.Items.Count == 0 && Find<TextBlock>(library, "Empty").IsVisible, "Suche ohne Treffer");
+        search.Clear();
+        Find<RadioButton>(library, "ListChoice").IsChecked = true;
+        await Settle();
+        Shot(win, "4b-liste");
+        Find<RadioButton>(library, "GridChoice").IsChecked = true;
+
+        var browse = (BrowseView)((ContentControl)win.FindName("Host")).Content;
+        Find<RadioButton>(browse, "RecentItem").IsChecked = true;
+        Check(notes.Items.Count == 2, "Zuletzt verwendet zeigt neue Notizen");
+        Find<RadioButton>(browse, "SettingsItem").IsChecked = true;
+        await Settle();
+        var settings = (SettingsView)Find<ContentControl>(browse, "Section").Content;
+        Check(!Find<Button>(settings, "BackupButton").IsEnabled && !Find<Button>(settings, "RestoreButton").IsEnabled, "Sicherung ist noch gesperrt");
+        Shot(win, "4c-einstellungen");
+        browse.ShowNotes();
+        Check(Find<ContentControl>(browse, "Section").Content == library, "zurück zur Übersicht");
+        Find<RadioButton>(browse, "AllItem").IsChecked = true;
     }
 
     internal static NotePage Page(EditorView ed) => ed.Note.Pages[ed.PageIndex];
@@ -185,9 +246,10 @@ public static class Program
         Console.WriteLine("ok  " + what);
     }
 
-    private static void Shot(Window w, string name)
+    private static void Shot(Window w, string name) => Shot((FrameworkElement)w.Content, name);
+
+    private static void Shot(FrameworkElement root, string name)
     {
-        var root = (FrameworkElement)w.Content;
         var bmp = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
         bmp.Render(root);
         var enc = new PngBitmapEncoder { Frames = { BitmapFrame.Create(bmp) } };

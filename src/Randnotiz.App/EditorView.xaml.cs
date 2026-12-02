@@ -1,8 +1,11 @@
+using System.ComponentModel;
+using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Randnotiz.Core;
 
@@ -10,8 +13,13 @@ namespace Randnotiz.App;
 
 public partial class EditorView : UserControl
 {
-    private static readonly uint[] Colors = [0xFF000000, 0xFF1D4ED8, 0xFFC81E1E, 0xFF15803D, 0xFF7E22CE, 0xFFD9480F];
-    private static readonly float[] Widths = [1, 1.5f, 2, 3, 4, 6, 8, 12, 18];
+    private static readonly (uint Argb, string Name)[] Colors =
+    [
+        (0xFF000000, "Schwarz"), (0xFF0B47D9, "Blau"), (0xFF05695F, "Dunkelgrün"), (0xFF5B3CC4, "Violett"), (0xFFE5383B, "Rot"),
+        (0xFFEE7D23, "Orange"), (0xFFFFDD00, "Gelb"), (0xFF7CC61F, "Hellgrün"), (0xFF8F9296, "Grau"),
+    ];
+    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
+    private const double UnitsPerMillimeter = 96 / 25.4;
 
     private enum Fit { Page, Width, Free }
 
@@ -19,10 +27,12 @@ public partial class EditorView : UserControl
     private readonly AutoSaver _saver;
     private readonly BackgroundRenderer _renderer;
     private readonly DispatcherTimer _saveTimer, _renderTimer;
-    private int _page, _width = 2, _renderVersion;
+    private readonly PagePreviews _previews;
+    private readonly Dictionary<Popup, DateTime> _menuClosed = [];
+    private int _page, _renderVersion;
     private double _zoom = 1;
     private Fit _fit = Fit.Page;
-    private bool _closed, _saveFailed;
+    private bool _closed, _saveFailed, _penWasChosen, _updatingPageList;
 
     public event Action? BackRequested, ImportRequested, ExportRequested;
     public Note Note => _editor.Note;
@@ -36,6 +46,7 @@ public partial class EditorView : UserControl
         _editor = new NoteEditor(note);
         _saver = new AutoSaver(store, _editor);
         _renderer = new BackgroundRenderer(store);
+        _previews = new PagePreviews(store, note.Id);
         // Höchstens 0,7 s nach der ersten ungespeicherten Änderung wird geschrieben, auch bei Dauerschreiben.
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(0.7) };
         _saveTimer.Tick += async (_, _) => await SaveAsync();
@@ -47,9 +58,12 @@ public partial class EditorView : UserControl
             Status.Text = "Wird gespeichert …";
             _saveTimer.Start();
             UndoButton.IsEnabled = _editor.CanUndo;
-            if (page is not null && page == Surface.Page) Surface.Refresh();
+            if (page is null) return;
+            if (page == Surface.Page) Surface.Refresh();
+            if (PageItems.FirstOrDefault(i => i.Page == page) is { } item) _previews.PageChanged(item);
         };
         Surface.Editor = _editor;
+        Surface.GestureStarted += CloseMenus;
         Surface.GestureEnded += () => UndoButton.IsEnabled = _editor.CanUndo;
         Surface.PanRequested += d =>
         {
@@ -59,13 +73,10 @@ public partial class EditorView : UserControl
         Surface.ViewportElement = Scroller;
 
         TitleBox.Text = note.Title;
-        foreach (var c in Colors)
-        {
-            var swatch = new RadioButton { GroupName = "Color", Style = (Style)FindResource("Swatch"), Background = new SolidColorBrush(InkSurface.ToColor(c)) };
-            swatch.Checked += (_, _) => { Surface.Argb = c; PenTool.IsChecked = true; ShowWidth(); };
-            Swatches.Children.Add(swatch);
-        }
-        ((RadioButton)Swatches.Children[0]).IsChecked = true;
+        CreateSwatches();
+        ApplyWidth();
+        RememberMenuClosing();
+        ListPages();
         Loaded += (_, _) => ApplyFit();
         Unloaded += (_, _) => Close();
         ShowPage(0);
@@ -124,6 +135,8 @@ public partial class EditorView : UserControl
         _renderTimer.Stop();
         _renderVersion++;
         _renderer.Dispose();
+        _previews.Dispose();
+        CloseMenus();
     }
 
     private void CommitTitle()
@@ -139,9 +152,7 @@ public partial class EditorView : UserControl
         _page = Math.Clamp(index, 0, Note.Pages.Count - 1);
         Surface.Page = Note.Pages[_page];
         Surface.Background = Brushes.White;
-        PageText.Text = $"Seite {_page + 1} von {Note.Pages.Count}";
-        PrevButton.IsEnabled = _page > 0;
-        NextButton.IsEnabled = _page < Note.Pages.Count - 1;
+        SelectInPageList();
         BackgroundReady = false;
         Scroller.ScrollToTop();
         ApplyFit();
@@ -152,7 +163,43 @@ public partial class EditorView : UserControl
     {
         FinishInput();
         _editor.InsertPages(_page + 1, pages);
+        ListPages();
         ShowPage(_page + 1);
+    }
+
+    private IReadOnlyList<PageItem> PageItems => PageList.ItemsSource as IReadOnlyList<PageItem> ?? [];
+
+    /// <summary>Baut die Seitenleiste neu auf. Schon bekannte Seiten behalten ihre Vorschau.</summary>
+    private void ListPages()
+    {
+        var known = PageItems.ToDictionary(i => i.Page);
+        var items = Note.Pages.Select(page => known.GetValueOrDefault(page) ?? new PageItem(page)).ToList();
+        for (var i = 0; i < items.Count; i++) items[i].Number = i + 1;
+        _updatingPageList = true;
+        PageList.ItemsSource = items;
+        _updatingPageList = false;
+    }
+
+    private void SelectInPageList()
+    {
+        _updatingPageList = true;
+        PageList.SelectedIndex = _page;
+        PageList.ScrollIntoView(PageList.SelectedItem);
+        _updatingPageList = false;
+    }
+
+    private void OnPageSelected(object s, SelectionChangedEventArgs e)
+    {
+        if (!_updatingPageList && PageList.SelectedIndex >= 0) ShowPage(PageList.SelectedIndex);
+    }
+
+    // Nur sichtbare Einträge haben ein Bild; erst dann wird ihre Vorschau gezeichnet.
+    private void OnPreviewLoaded(object s, RoutedEventArgs e) => RequestPreview(s);
+    private void OnPreviewItemChanged(object s, DependencyPropertyChangedEventArgs e) => RequestPreview(s);
+
+    private void RequestPreview(object image)
+    {
+        if (!_closed && ((FrameworkElement)image).DataContext is PageItem item) _previews.Request(item);
     }
 
     private void ApplyFit()
@@ -189,9 +236,7 @@ public partial class EditorView : UserControl
             if (version != _renderVersion || _closed) return;
             if (r is not null)
             {
-                var bmp = BitmapSource.Create(r.Width, r.Height, 96, 96, PixelFormats.Bgr32, null, r.Bgra, r.Stride);
-                bmp.Freeze();
-                Surface.Background = new ImageBrush(bmp) { Stretch = Stretch.Fill };
+                Surface.Background = new ImageBrush(Bitmaps.Create(r)) { Stretch = Stretch.Fill };
             }
             BackgroundReady = true;
         }
@@ -203,18 +248,74 @@ public partial class EditorView : UserControl
 
     // --- Bedienung ---
 
-    private void ShowWidth()
+    private void CreateSwatches()
     {
-        Surface.StrokeWidth = Widths[_width];
-        WidthText.Text = Widths[_width].ToString("0.#") + " px";
-        WidthDot.Width = WidthDot.Height = Widths[_width];
-        WidthDot.Fill = new SolidColorBrush(InkSurface.ToColor(Surface.Argb));
+        foreach (var (argb, name) in Colors)
+        {
+            var swatch = new RadioButton
+            {
+                GroupName = "Color", Style = (Style)FindResource("Swatch"), ToolTip = name,
+                Background = new SolidColorBrush(InkSurface.ToColor(argb)),
+            };
+            AutomationProperties.SetName(swatch, name);
+            swatch.Checked += (_, _) => Surface.Argb = argb;
+            Swatches.Children.Add(swatch);
+        }
+        ((RadioButton)Swatches.Children[0]).IsChecked = true;
     }
 
-    private void ChangeWidth(int delta)
+    private void ApplyWidth()
     {
-        _width = Math.Clamp(_width + delta, 0, Widths.Length - 1);
-        ShowWidth();
+        Surface.StrokeWidth = (float)(WidthSlider.Value * UnitsPerMillimeter);
+        WidthText.Text = WidthSlider.Value.ToString("0.0", German) + " mm";
+    }
+
+    private void OnWidth(object s, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (WidthText is not null && Surface is not null) ApplyWidth(); // nicht während InitializeComponent
+    }
+
+    private void OnPressure(object s, RoutedEventArgs e)
+    {
+        if (Surface is not null) Surface.UsePressure = PressureSwitch.IsChecked == true;
+    }
+
+    // --- Menüs ---
+
+    private Popup[] Menus => [PenMenu, InsertMenu, MoreMenu];
+
+    /// <summary>Popup.Closed kommt verzögert und damit zu spät für denselben Tipp; IsOpen ändert sich sofort.</summary>
+    private void RememberMenuClosing()
+    {
+        var isOpen = DependencyPropertyDescriptor.FromProperty(Popup.IsOpenProperty, typeof(Popup));
+        foreach (var menu in Menus)
+            isOpen.AddValueChanged(menu, (_, _) => { if (!menu.IsOpen) _menuClosed[menu] = DateTime.UtcNow; });
+    }
+
+    private void CloseMenus()
+    {
+        foreach (var menu in Menus) menu.IsOpen = false;
+    }
+
+    /// <summary>Öffnet ein Menü. Hat derselbe Tipp es gerade geschlossen, bleibt es zu.</summary>
+    private void ToggleMenu(Popup menu)
+    {
+        var justClosed = _menuClosed.TryGetValue(menu, out var closed) && DateTime.UtcNow - closed < TimeSpan.FromMilliseconds(500);
+        var open = !menu.IsOpen && !justClosed;
+        CloseMenus();
+        menu.IsOpen = open;
+    }
+
+    private void OnInsertMenu(object s, RoutedEventArgs e) => ToggleMenu(InsertMenu);
+    private void OnMoreMenu(object s, RoutedEventArgs e) => ToggleMenu(MoreMenu);
+
+    // Der erste Tipp wählt den Stift, der zweite öffnet seine Einstellungen.
+    private void OnPenPress(object s, MouseButtonEventArgs e) => _penWasChosen = PenTool.IsChecked == true;
+
+    private void OnPenClick(object s, RoutedEventArgs e)
+    {
+        if (_penWasChosen) ToggleMenu(PenMenu);
+        _penWasChosen = true;
     }
 
     private void OnTool(object s, RoutedEventArgs e)
@@ -235,6 +336,7 @@ public partial class EditorView : UserControl
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e);
+        if (e.Key == Key.Escape) CloseMenus();
         if (e.Key != Key.Z || Keyboard.Modifiers != ModifierKeys.Control || TitleBox.IsKeyboardFocused) return;
         Undo();
         e.Handled = true;
@@ -252,13 +354,21 @@ public partial class EditorView : UserControl
     }
 
     private void OnBack(object s, RoutedEventArgs e) => BackRequested?.Invoke();
-    private void OnImport(object s, RoutedEventArgs e) => ImportRequested?.Invoke();
+
+    private void OnImport(object s, RoutedEventArgs e)
+    {
+        CloseMenus();
+        ImportRequested?.Invoke();
+    }
+
     private void OnExport(object s, RoutedEventArgs e) => ExportRequested?.Invoke();
-    private void OnThinner(object s, RoutedEventArgs e) => ChangeWidth(-1);
-    private void OnThicker(object s, RoutedEventArgs e) => ChangeWidth(1);
-    private void OnPrev(object s, RoutedEventArgs e) => ShowPage(_page - 1);
-    private void OnNext(object s, RoutedEventArgs e) => ShowPage(_page + 1);
-    private void OnAddPage(object s, RoutedEventArgs e) => InsertAfterCurrent([new NotePage()]);
+
+    private void OnAddPage(object s, RoutedEventArgs e)
+    {
+        CloseMenus();
+        InsertAfterCurrent([new NotePage()]);
+    }
+
     private void OnZoomIn(object s, RoutedEventArgs e) { _fit = Fit.Free; SetZoom(_zoom * 1.25); }
     private void OnZoomOut(object s, RoutedEventArgs e) { _fit = Fit.Free; SetZoom(_zoom / 1.25); }
     private void OnFitPage(object s, RoutedEventArgs e) { _fit = Fit.Page; ApplyFit(); }

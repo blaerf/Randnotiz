@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
+using System.Windows.Media;
 using Microsoft.Win32;
 using Randnotiz.Core;
 
@@ -11,26 +12,35 @@ public enum FlushResult { NothingOpen, Saved, Failed }
 public partial class MainWindow : Window
 {
     private readonly NoteStore _store;
+    private readonly BrowseView _browse;
     private Task<bool> _leaveTask = Task.FromResult(true);
     private bool _closeNow, _busy, _leaving, _exitQueued;
 
     public EditorView? Editor => Host.Content as EditorView;
-    public LibraryView? Library => Host.Content as LibraryView;
+    public LibraryView? Library => (Host.Content as BrowseView)?.Library;
 
     public MainWindow(NoteStore store)
     {
         InitializeComponent();
         _store = store;
+        _browse = new BrowseView(store);
+        _browse.Library.NewRequested += CreateNote;
+        _browse.Library.ImportRequested += async () => { if (PickImport() is { } file) await ImportAsNoteAsync(file); };
+        _browse.Library.OpenRequested += OpenNote;
         ShowLibrary();
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        TitleBar.SetColors(this, (SolidColorBrush)FindResource("Frame"), (SolidColorBrush)FindResource("Ink"));
     }
 
     public void ShowLibrary()
     {
-        var view = new LibraryView(_store.List());
-        view.NewRequested += CreateNote;
-        view.ImportRequested += async () => { if (PickImport() is { } file) await ImportAsNoteAsync(file); };
-        view.OpenRequested += OpenNote;
-        Host.Content = view;
+        _browse.ShowNotes();
+        _browse.Library.Reload();
+        Host.Content = _browse;
     }
 
     public void CreateNote()
@@ -144,6 +154,7 @@ public partial class MainWindow : Window
             if (dialog.ShowDialog(this) == true && await ExportOpenAsync(dialog.FileName))
                 MessageBox.Show(this, "Die PDF wurde gespeichert:\n" + dialog.FileName, "Randnotiz");
         };
+        _browse.Library.StopLoading();
         Host.Content = editor;
     }
 

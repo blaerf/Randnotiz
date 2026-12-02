@@ -1,0 +1,31 @@
+<UserControl x:Class="Randnotiz.App.BrowseView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Randnotiz.App" SizeChanged="OnSizeChanged">
+  <DockPanel Background="{StaticResource Frame}">
+    <DockPanel x:Name="Pane" DockPanel.Dock="Left" Width="300" ClipToBounds="True">
+      <Button DockPanel.Dock="Top" Style="{StaticResource Flat}" Tag="{StaticResource IconMenu}" Margin="8,8,8,6" Padding="13,6" HorizontalAlignment="Left" Click="OnTogglePane" AutomationProperties.Name="Leiste ein- oder ausklappen" />
+      <RadioButton x:Name="SettingsItem" DockPanel.Dock="Bottom" Style="{StaticResource NavItem}" GroupName="Nav" Tag="{StaticResource IconSettings}" Content="Einstellungen" Margin="8,4,8,12" Checked="OnSettings" AutomationProperties.Name="Einstellungen" />
+      <ScrollViewer VerticalScrollBarVisibility="Auto" PanningMode="VerticalOnly" Focusable="False">
+        <StackPanel>
+          <RadioButton x:Name="AllItem" Style="{StaticResource NavItem}" GroupName="Nav" Tag="{StaticResource IconNote}" Content="Alle Notizen" Checked="OnAll" AutomationProperties.Name="Alle Notizen" />
+          <RadioButton Style="{StaticResource NavItem}" IsEnabled="False" Tag="{StaticResource IconStar}" AutomationProperties.Name="Favoriten, kommt später">
+            <DockPanel><TextBlock DockPanel.Dock="Right" Style="{StaticResource SoonText}" Margin="12,0,0,0" /><TextBlock Text="Favoriten" /></DockPanel>
+          </RadioButton>
+          <RadioButton x:Name="RecentItem" Style="{StaticResource NavItem}" GroupName="Nav" Tag="{StaticResource IconClock}" Content="Zuletzt verwendet" Checked="OnRecent" AutomationProperties.Name="Zuletzt verwendet" />
+          <Border Height="1" Background="{StaticResource Line}" Margin="12,12" />
+          <StackPanel x:Name="Folders" IsEnabled="False">
+            <DockPanel Margin="26,6,20,8" TextElement.FontSize="18" Opacity="0.5">
+              <TextBlock DockPanel.Dock="Right" Style="{StaticResource SoonText}" />
+              <TextBlock Text="Ordner" FontWeight="SemiBold" />
+            </DockPanel>
+            <RadioButton Style="{StaticResource NavItem}" Tag="{StaticResource IconFolder}" Content="Projekte" />
+            <RadioButton Style="{StaticResource NavItem}" Tag="{StaticResource IconFolder}" Content="Studium" />
+            <RadioButton Style="{StaticResource NavItem}" Tag="{StaticResource IconFolder}" Content="Privat" />
+            <RadioButton Style="{StaticResource NavItem}" Tag="{StaticResource IconFolder}" Content="Archiv" />
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </DockPanel>
+    <Border Background="{StaticResource Content}" CornerRadius="8,0,0,0">
+      <ContentControl x:Name="Section" Focusable="False" />
+    </Border>
+  </DockPanel>
+</UserControl>

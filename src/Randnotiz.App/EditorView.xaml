@@ -1,45 +1,114 @@
 <UserControl x:Class="Randnotiz.App.EditorView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Randnotiz.App">
-  <DockPanel>
-    <Border DockPanel.Dock="Top" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="8,4">
+  <DockPanel Background="{StaticResource Content}">
+    <Border DockPanel.Dock="Top" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="12,4,12,6">
       <StackPanel>
         <DockPanel>
-          <Button DockPanel.Dock="Left" Content="‹ Übersicht" Click="OnBack" />
-          <Button DockPanel.Dock="Right" x:Name="ExportButton" Content="Als PDF exportieren" Click="OnExport" />
-          <Button DockPanel.Dock="Right" x:Name="ImportButton" Content="Importieren" Click="OnImport" />
-          <TextBlock DockPanel.Dock="Right" x:Name="Status" FontSize="17" VerticalAlignment="Center" Margin="12,0" MinWidth="110" />
-          <TextBox x:Name="TitleBox" FontSize="22" MinHeight="60" MinWidth="120" Margin="4" Padding="8,0" VerticalContentAlignment="Center" BorderThickness="2" BorderBrush="{StaticResource Line}" MaxLength="200" LostKeyboardFocus="OnTitleDone" KeyDown="OnTitleKey" />
+          <Button DockPanel.Dock="Left" x:Name="BackButton" Style="{StaticResource Flat}" Tag="{StaticResource IconBack}" Click="OnBack" AutomationProperties.Name="Zurück zur Übersicht" />
+          <TextBlock DockPanel.Dock="Right" x:Name="Status" Style="{StaticResource SmallText}" VerticalAlignment="Center" TextAlignment="Right" Margin="12,0" MinWidth="130" />
+          <TextBox x:Name="TitleBox" FontSize="21" FontWeight="SemiBold" MinHeight="56" MinWidth="120" Padding="8,0" VerticalContentAlignment="Center" Background="Transparent" BorderThickness="0" MaxLength="200" LostKeyboardFocus="OnTitleDone" KeyDown="OnTitleKey" AutomationProperties.Name="Titel" />
         </DockPanel>
-        <WrapPanel>
-          <RadioButton x:Name="PenTool" GroupName="Tool" Content="Stift" IsChecked="True" Checked="OnTool" />
-          <RadioButton x:Name="EraserTool" GroupName="Tool" Content="Radierer" Checked="OnTool" />
-          <RadioButton x:Name="HandTool" GroupName="Tool" Content="Verschieben" Checked="OnTool" />
-          <Button x:Name="UndoButton" Content="Rückgängig" Click="OnUndo" IsEnabled="False" />
-          <StackPanel x:Name="Swatches" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0" />
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <Button Content="−" FontSize="28" Click="OnThinner" />
-            <Grid Width="104"><Ellipse x:Name="WidthDot" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,6,0,0" />
-              <TextBlock x:Name="WidthText" FontSize="17" HorizontalAlignment="Center" VerticalAlignment="Bottom" /></Grid>
-            <Button Content="+" FontSize="28" Click="OnThicker" />
-          </StackPanel>
+        <WrapPanel HorizontalAlignment="Right">
+          <RadioButton x:Name="PenTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconPen}" IsChecked="True" Checked="OnTool" PreviewMouseLeftButtonDown="OnPenPress" Click="OnPenClick" ToolTip="Noch einmal tippen: Stift einstellen" AutomationProperties.Name="Stift">
+            <StackPanel Orientation="Horizontal"><TextBlock Text="Stift" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="4,0,-6,0" /></StackPanel>
+          </RadioButton>
+          <RadioButton Style="{StaticResource Choice}" Tag="{StaticResource IconMarker}" IsEnabled="False" AutomationProperties.Name="Marker, kommt später">
+            <StackPanel><TextBlock Text="Marker" /><TextBlock Style="{StaticResource SoonText}" FontSize="12" /></StackPanel>
+          </RadioButton>
+          <RadioButton x:Name="EraserTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconEraser}" Content="Radierer" Checked="OnTool" />
+          <RadioButton x:Name="HandTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconMove}" Content="Verschieben" Checked="OnTool" />
+          <Border Width="1" Background="#AEB7BE" Margin="10,14" />
+          <Button x:Name="UndoButton" Style="{StaticResource Flat}" Tag="{StaticResource IconUndo}" Content="Rückgängig" Click="OnUndo" IsEnabled="False" />
+          <Button x:Name="InsertButton" Style="{StaticResource Flat}" Tag="{StaticResource IconInsert}" Click="OnInsertMenu" AutomationProperties.Name="Einfügen">
+            <StackPanel Orientation="Horizontal"><TextBlock Text="Einfügen" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="4,0,-6,0" /></StackPanel>
+          </Button>
+          <Button x:Name="ExportButton" Style="{StaticResource Flat}" Tag="{StaticResource IconExport}" Content="Exportieren" ToolTip="Als PDF exportieren" Click="OnExport" />
+          <Button x:Name="MoreButton" Style="{StaticResource Flat}" Tag="{StaticResource IconMore}" Click="OnMoreMenu" AutomationProperties.Name="Ansicht" />
         </WrapPanel>
       </StackPanel>
     </Border>
-    <Border DockPanel.Dock="Bottom" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="8,2">
-      <WrapPanel HorizontalAlignment="Center">
-        <Button x:Name="PrevButton" Content="‹ Vorige" Click="OnPrev" />
-        <TextBlock x:Name="PageText" VerticalAlignment="Center" TextAlignment="Center" MinWidth="130" />
-        <Button x:Name="NextButton" Content="Nächste ›" Click="OnNext" />
-        <Button Content="Leere Seite einfügen" Click="OnAddPage" />
-        <Button Content="−" FontSize="28" Click="OnZoomOut" AutomationProperties.Name="Verkleinern" />
-        <Button Content="Ganze Seite" Click="OnFitPage" />
-        <Button Content="Breite" Click="OnFitWidth" />
-        <Button Content="+" FontSize="28" Click="OnZoomIn" AutomationProperties.Name="Vergrößern" />
-      </WrapPanel>
+
+    <!-- Seitenleiste -->
+    <Border DockPanel.Dock="Left" Width="196" Background="{StaticResource Frame}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+      <ListBox x:Name="PageList" Background="Transparent" BorderThickness="0" Padding="0,8" SelectionChanged="OnPageSelected" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.PanningMode="VerticalOnly" ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Seiten">
+        <ListBox.ItemContainerStyle>
+          <Style TargetType="ListBoxItem">
+            <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+              <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                  <DockPanel Background="Transparent" Margin="0,6" HorizontalAlignment="Left">
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding Number}" FontSize="16" Width="40" TextAlignment="Center" Margin="0,10,0,0" />
+                    <Border x:Name="Ring" BorderBrush="{StaticResource Line}" BorderThickness="2.5" CornerRadius="5" Background="White" Padding="2">
+                      <Image Source="{Binding Preview}" Width="{x:Static local:PageItem.PreviewWidth}" Height="{Binding PreviewHeight}" Stretch="Fill" Loaded="OnPreviewLoaded" DataContextChanged="OnPreviewItemChanged" />
+                    </Border>
+                  </DockPanel>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource Press}" /></Trigger>
+                    <Trigger Property="IsSelected" Value="True"><Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource Accent}" /></Trigger>
+                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource Focus}" /></Trigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </Setter.Value>
+            </Setter>
+          </Style>
+        </ListBox.ItemContainerStyle>
+      </ListBox>
     </Border>
-    <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" PanningMode="Both" Focusable="False" SizeChanged="OnScrollerSize">
-      <Border Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center" BorderBrush="{StaticResource Line}" BorderThickness="1">
-        <local:InkSurface x:Name="Surface" />
-      </Border>
-    </ScrollViewer>
+
+    <Grid Background="{StaticResource Desk}">
+      <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" PanningMode="Both" Focusable="False" SizeChanged="OnScrollerSize">
+        <Border Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center" BorderBrush="{StaticResource Line}" BorderThickness="1">
+          <local:InkSurface x:Name="Surface" />
+        </Border>
+      </ScrollViewer>
+
+      <Popup x:Name="PenMenu" PlacementTarget="{Binding ElementName=PenTool}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
+        <Border Style="{StaticResource PopupCard}" Padding="22,16" Width="360">
+          <StackPanel>
+            <TextBlock Text="Stift einstellen" FontSize="20" FontWeight="SemiBold" />
+            <TextBlock Text="Farbe" Margin="0,14,0,4" />
+            <WrapPanel x:Name="Swatches" Margin="-6,0" />
+            <Border Height="1" Background="{StaticResource Line}" Margin="0,12" />
+            <TextBlock Text="Strichstärke" FontWeight="SemiBold" />
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Right" x:Name="WidthText" Width="76" TextAlignment="Right" VerticalAlignment="Center" FontSize="17" />
+              <Slider x:Name="WidthSlider" Minimum="0.2" Maximum="5" Value="0.5" TickFrequency="0.1" IsSnapToTickEnabled="True" SmallChange="0.1" LargeChange="0.5" ValueChanged="OnWidth" AutomationProperties.Name="Strichstärke in Millimetern" />
+            </DockPanel>
+            <Border Height="1" Background="{StaticResource Line}" Margin="0,8,0,8" />
+            <DockPanel>
+              <CheckBox DockPanel.Dock="Right" x:Name="PressureSwitch" Style="{StaticResource Switch}" IsChecked="True" Checked="OnPressure" Unchecked="OnPressure" AutomationProperties.Name="Stiftdruck" />
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="Stiftdruck" FontWeight="SemiBold" />
+                <TextBlock Style="{StaticResource SmallText}" FontSize="15" Text="Linienstärke an den Druck anpassen" TextWrapping="Wrap" />
+              </StackPanel>
+            </DockPanel>
+          </StackPanel>
+        </Border>
+      </Popup>
+
+      <Popup x:Name="InsertMenu" PlacementTarget="{Binding ElementName=InsertButton}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
+        <Border Style="{StaticResource PopupCard}">
+          <StackPanel>
+            <Button x:Name="AddPageButton" Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconNote}" Content="Leere Seite" Click="OnAddPage" />
+            <Button Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconList}" IsEnabled="False" AutomationProperties.Name="Linierte Seite, kommt später">
+              <StackPanel Orientation="Horizontal"><TextBlock Text="Linierte Seite" Margin="0,0,14,0" /><TextBlock Style="{StaticResource SoonText}" /></StackPanel>
+            </Button>
+            <Button x:Name="ImportButton" Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconImport}" Content="PDF oder Grafik" Click="OnImport" />
+          </StackPanel>
+        </Border>
+      </Popup>
+
+      <Popup x:Name="MoreMenu" PlacementTarget="{Binding ElementName=MoreButton}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
+        <Border Style="{StaticResource PopupCard}">
+          <StackPanel>
+            <Button Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconPlus}" Content="Vergrößern" Click="OnZoomIn" />
+            <Button Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconMinus}" Content="Verkleinern" Click="OnZoomOut" />
+            <Button Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconNote}" Content="Ganze Seite" Click="OnFitPage" />
+            <Button Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconMove}" Content="Seitenbreite" Click="OnFitWidth" />
+          </StackPanel>
+        </Border>
+      </Popup>
+    </Grid>
   </DockPanel>
 </UserControl>

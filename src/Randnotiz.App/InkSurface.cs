@@ -16,6 +16,8 @@ public enum InkTool { Pen, Eraser, Hand }
 public sealed class InkSurface : Border
 {
     private const float EraserRadius = 9;
+    /// <summary>Bei diesem Druck ist der Strich genau so breit wie eingestellt.</summary>
+    private const float NormalPressure = 0.5f;
 
     /// <summary>Zeichnet die laufende Stiftlinie, aber nie für Finger oder Radierer.</summary>
     private sealed class PenRenderer : DynamicRenderer
@@ -53,8 +55,9 @@ public sealed class InkSurface : Border
     private Point _lastPan;
     private uint _argb = 0xFF000000;
     private float _strokeWidth = 2;
+    private bool _usePressure = true;
 
-    public event Action? GestureEnded;
+    public event Action? GestureStarted, GestureEnded;
     public event Action<Vector>? PanRequested;
 
     public NoteEditor? Editor { get; set; }
@@ -107,6 +110,13 @@ public sealed class InkSurface : Border
     public uint Argb { get => _argb; set { _argb = value; UpdateAttributes(); } }
     public float StrokeWidth { get => _strokeWidth; set { _strokeWidth = value; UpdateAttributes(); } }
 
+    /// <summary>false: Der Strich bleibt gleich breit, egal wie fest der Stift drückt.</summary>
+    public bool UsePressure
+    {
+        get => _usePressure;
+        set { FinishInput(); _usePressure = value; UpdateAttributes(); }
+    }
+
     public static Color ToColor(uint c) => Color.FromArgb((byte)(c >> 24), (byte)(c >> 16), (byte)(c >> 8), (byte)c);
 
     /// <summary>Gleicht die Anzeige mit den Strichen der Seite ab.</summary>
@@ -135,6 +145,7 @@ public sealed class InkSurface : Border
     {
         if (_page is null || Editor is null) return;
         FinishInput();
+        GestureStarted?.Invoke();
         _gesture = tool;
         _lastPan = viewport;
         if (tool == InkTool.Eraser) Editor.BeginErase(_page);
@@ -149,8 +160,9 @@ public sealed class InkSurface : Border
             _lastPan = viewport;
             return;
         }
-        foreach (var p in points)
+        foreach (var point in points)
         {
+            var p = _usePressure ? point : point with { Pressure = NormalPressure };
             if (_gesture == InkTool.Eraser) Editor!.Erase(_points.Count > 0 ? _points[^1] : p, p, EraserRadius);
             _points.Add(p);
             if (_gesture == InkTool.Pen && _mouseStroke is not null) _mouseStroke.StylusPoints.Add(new StylusPoint(p.X, p.Y, p.Pressure));
@@ -255,9 +267,14 @@ public sealed class InkSurface : Border
         if (e.StylusDevice is null) FinishInput();
     }
 
-    private static InkPoint FromMouse(Point p) => new((float)p.X, (float)p.Y, 0.5f);
+    private static InkPoint FromMouse(Point p) => new((float)p.X, (float)p.Y, NormalPressure);
 
-    private void UpdateAttributes() => _pen.DrawingAttributes = Attributes(_argb, _strokeWidth);
+    private void UpdateAttributes()
+    {
+        var attributes = Attributes(_argb, _strokeWidth);
+        attributes.IgnorePressure = !_usePressure;
+        _pen.DrawingAttributes = attributes;
+    }
 
     private static DrawingAttributes Attributes(uint argb, float width) => new()
     {
