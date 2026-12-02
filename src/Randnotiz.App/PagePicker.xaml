@@ -39,7 +39,7 @@
     <DockPanel Margin="24,16">
       <StackPanel DockPanel.Dock="Top" Margin="8,0,8,12">
         <TextBlock Text="Seiten auswählen" FontSize="28" FontWeight="SemiBold" />
-        <TextBlock Style="{StaticResource SmallText}" Text="Tippe die Seiten an, die du auf dem Notizblatt einfügen möchtest." TextWrapping="Wrap" />
+        <TextBlock x:Name="Hint" Style="{StaticResource SmallText}" TextWrapping="Wrap" />
       </StackPanel>
       <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" LastChildFill="False">
         <Button x:Name="CancelButton" DockPanel.Dock="Left" Content="Abbrechen" Click="OnCancel" />

@@ -82,7 +82,12 @@ public static class Program
         // Import in die geöffnete Notiz
         await win.ImportIntoOpenAsync(jpg);
         Check(ed.Note.Pages.Count == 2 && ed.PageIndex == 1 && Page(ed).Background!.Kind == BackgroundKind.Image, "Grafik eingefügt");
-        await win.ImportIntoOpenAsync(pdf);
+        var importing = win.ImportIntoOpenAsync(pdf);
+        await WaitFor(() => win.Picker is not null);
+        foreach (var item in win.Picker!.Items) item.IsSelected = true;
+        await Settle();
+        ((IInvokeProvider)new ButtonAutomationPeer(Find<Button>(win.Picker, "ConfirmButton"))).Invoke();
+        await importing;
         Check(ed.Note.Pages.Count == 6, "PDF eingefügt");
         Check(ed.Note.Pages.Skip(2).Select(p => p.Background!.PageIndex).SequenceEqual([0, 1, 2, 3]), "Seitenreihenfolge");
         for (var i = 0; i < 4; i++)

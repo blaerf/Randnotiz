@@ -23,10 +23,11 @@ public partial class PagePicker : UserControl
     public Task<IReadOnlyList<int>?> Result => _result.Task;
     public IReadOnlyList<PickItem> Items => _items;
 
-    public PagePicker(ImportFile file)
+    public PagePicker(ImportFile file, string hint)
     {
         InitializeComponent();
         _file = file;
+        Hint.Text = hint;
         _items = [.. Enumerable.Range(0, file.PageSizes.Count).Select(i => new PickItem(i))];
         foreach (var item in _items)
             item.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(PickItem.IsSelected)) ShowSelection(); };

@@ -58,28 +58,37 @@ public partial class MainWindow : Window
         if (note is not null) ShowEditor(note);
     }
 
-    public async Task ImportIntoOpenAsync(string file)
+    /// <summary>Fügt eine Grafik oder ausgewählte PDF-Seiten als neue Notizseiten hinter der angezeigten ein.</summary>
+    public async Task ImportIntoOpenAsync(string path)
     {
         if (Editor is not { } editor) return;
-        var pages = await RunBusyAsync("Datei wird importiert …", () => Importer.Import(_store, editor.Note.Id, file));
-        if (pages is not null) editor.InsertAfterCurrent(pages);
+        var pages = await ImportSelectionAsync(path, "Tippe die Seiten an, die als Notizseiten hinzukommen sollen.",
+            (file, selection) => Importer.Import(_store, editor.Note.Id, file, selection));
+        if (pages is not null && !editor.IsClosed) editor.InsertAfterCurrent(pages);
     }
 
     /// <summary>Platziert eine Grafik oder ausgewählte PDF-Seiten als Objekte auf dem angezeigten Blatt.</summary>
     public async Task PlaceOnOpenAsync(string path)
     {
         if (Editor is not { } editor) return;
-        using var file = await RunBusyAsync("Datei wird gelesen …", () => ImportFile.Open(path));
-        if (file is null || await PickPagesAsync(file) is not { Count: > 0 } pages) return;
-        var contents = await RunBusyAsync("Wird eingefügt …", () => file.Store(_store, editor.Note.Id, pages));
+        var contents = await ImportSelectionAsync(path, "Tippe die Seiten an, die du auf dem Notizblatt einfügen möchtest.",
+            (file, selection) => file.Store(_store, editor.Note.Id, selection));
         if (contents is not null && !editor.IsClosed) editor.PlaceOnCurrent(contents);
     }
 
+    /// <summary>Liest die Datei, lässt Seiten auswählen und übernimmt sie. null heißt: abgebrochen oder fehlgeschlagen.</summary>
+    private async Task<T?> ImportSelectionAsync<T>(string path, string hint, Func<ImportFile, IReadOnlyList<int>, T> import) where T : class
+    {
+        using var file = await RunBusyAsync("Datei wird gelesen …", () => ImportFile.Open(path));
+        if (file is null || await PickPagesAsync(file, hint) is not { Count: > 0 } selection) return null;
+        return await RunBusyAsync("Wird eingefügt …", () => import(file, selection));
+    }
+
     /// <summary>Fragt bei mehreren Seiten, welche gemeint sind. null heißt: abgebrochen.</summary>
-    private async Task<IReadOnlyList<int>?> PickPagesAsync(ImportFile file)
+    private async Task<IReadOnlyList<int>?> PickPagesAsync(ImportFile file, string hint)
     {
         if (file.PageSizes.Count == 1) return [0];
-        var picker = new PagePicker(file);
+        var picker = new PagePicker(file, hint);
         PickerHost.Content = picker;
         Host.IsEnabled = false;
         try { return await picker.Result; }

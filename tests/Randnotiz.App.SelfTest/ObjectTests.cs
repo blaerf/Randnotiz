@@ -20,6 +20,7 @@ internal static class ObjectTests
         var id = await EditWithPen(root, dir, pdf, jpg);
         await ReopenAndExport(root, dir, id);
         await CloseWhilePicking(root, pdf, id);
+        await ImportSelectedNotePages(Path.Combine(dir, "note-page-data"), pdf, jpg);
     }
 
     private static async Task<Guid> EditWithPen(string root, string dir, string pdf, string jpg)
@@ -212,6 +213,47 @@ internal static class ObjectTests
         await placing;
         await WaitFor(() => !win.IsVisible);
         Check(new NoteStore(root).Load(id).Pages[0].Objects.Length == 3, "Schließen während der Seitenauswahl ändert nichts");
+    }
+
+    /// <summary>Auch „Als Notizseiten importieren“ fragt nach den Seiten; die Übersicht übernimmt weiter alle.</summary>
+    private static async Task ImportSelectedNotePages(string root, string pdf, string jpg)
+    {
+        var win = NewWindow(root);
+        win.CreateNote();
+        await Settle();
+        var editor = win.Editor!;
+        var first = Page(editor);
+        using (var pen = new FakePen(win))
+        {
+            var canceled = win.ImportIntoOpenAsync(pdf);
+            await WaitFor(() => win.Picker is not null);
+            await Settle();
+            pen.Tap(Find<Button>(win.Picker!, "CancelButton"));
+            await canceled;
+            Check(editor.Note.Pages.Count == 1, "Notizseiten: Abbrechen fügt nichts ein");
+
+            var importing = win.ImportIntoOpenAsync(pdf);
+            await WaitFor(() => win.Picker is not null);
+            await Settle();
+            var tiles = Descendants<ToggleButton>(win.Picker!).ToList();
+            pen.Tap(tiles[3]);
+            pen.Tap(tiles[1]);
+            pen.Tap(Find<Button>(win.Picker!, "ConfirmButton"));
+            await importing;
+        }
+        Check(editor.Note.Pages[0] == first && editor.Note.Pages.Skip(1).Select(p => p.Background!.PageIndex).SequenceEqual([1, 3]), "nur die gewählten Seiten werden Notizseiten");
+        Check(editor.PageIndex == 1 && editor.Note.Pages.All(p => p.Objects.IsEmpty), "Notizseiten sind keine Objekte");
+        await win.ImportIntoOpenAsync(jpg);
+        Check(win.Picker is null && editor.Note.Pages.Count == 4, "Grafik als Notizseite ohne Seitenauswahl");
+        var id = editor.Note.Id;
+        await win.CloseEditorAsync();
+        win.OpenNote(id);
+        Check(win.Editor!.Note.Pages.Count == 4, "Notizseiten nach dem Wiederöffnen da");
+        await win.CloseEditorAsync();
+        await win.ImportAsNoteAsync(pdf);
+        Check(win.Picker is null && win.Editor!.Note.Pages.Count == 4, "Import aus der Übersicht übernimmt weiter alle Seiten");
+        await win.CloseEditorAsync();
+        win.Close();
     }
 
     private static MainWindow NewWindow(string root)
