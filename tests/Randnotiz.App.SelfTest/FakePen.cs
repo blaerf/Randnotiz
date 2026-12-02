@@ -86,11 +86,18 @@ internal sealed class FakePen : IDisposable
     /// <summary>Ein einzelner Tipp auf die Mitte eines Elements.</summary>
     public void Tap(FrameworkElement target)
     {
-        var center = CenterOf(target);
-        Hover(center);
-        Down(center);
-        PressMessage(center);
-        Up(center);
+        TapAt(CenterOf(target));
+    }
+
+    /// <summary>Ein einzelner Tipp auf eine Stelle im Element.</summary>
+    public void Tap(FrameworkElement target, Point inTarget) => TapAt(Position(target, inTarget));
+
+    private void TapAt(Point windowPosition)
+    {
+        Hover(windowPosition);
+        Down(windowPosition);
+        PressMessage(windowPosition);
+        Up(windowPosition);
     }
 
     private Point CenterOf(FrameworkElement target) => Position(target, new Point(target.ActualWidth / 2, target.ActualHeight / 2));

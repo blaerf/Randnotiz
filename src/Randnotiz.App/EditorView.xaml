@@ -15,7 +15,8 @@
             <StackPanel><TextBlock Text="Marker" /><TextBlock Style="{StaticResource SoonText}" FontSize="12" /></StackPanel>
           </RadioButton>
           <RadioButton x:Name="EraserTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconEraser}" Content="Radierer" Checked="OnTool" />
-          <RadioButton x:Name="HandTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconMove}" Content="Verschieben" Checked="OnTool" />
+          <RadioButton x:Name="HandTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconMove}" Content="Blatt bewegen" Checked="OnTool" />
+          <RadioButton x:Name="ObjectTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconObject}" Content="Objekte" ToolTip="Bilder und PDF-Seiten verschieben, skalieren, löschen" Checked="OnTool" />
           <Border Width="1" Background="#AEB7BE" Margin="10,14" />
           <Button x:Name="UndoButton" Style="{StaticResource Flat}" Tag="{StaticResource IconUndo}" Content="Rückgängig" Click="OnUndo" IsEnabled="False" />
           <Button x:Name="InsertButton" Style="{StaticResource Flat}" Tag="{StaticResource IconInsert}" Click="OnInsertMenu" AutomationProperties.Name="Einfügen">
@@ -25,6 +26,14 @@
           <Button x:Name="MoreButton" Style="{StaticResource Flat}" Tag="{StaticResource IconMore}" Click="OnMoreMenu" AutomationProperties.Name="Ansicht" />
         </WrapPanel>
       </StackPanel>
+    </Border>
+
+    <!-- Nur im Objektmodus -->
+    <Border x:Name="ObjectBar" DockPanel.Dock="Top" Visibility="Collapsed" Background="{StaticResource AccentSoft}" Padding="16,2,12,2">
+      <DockPanel>
+        <Button x:Name="DeleteObjectButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconDelete}" Content="Objekt löschen" IsEnabled="False" Click="OnDeleteObject" />
+        <TextBlock x:Name="ObjectHint" VerticalAlignment="Center" FontSize="17" TextWrapping="Wrap" />
+      </DockPanel>
     </Border>
 
     <!-- Seitenleiste -->
@@ -94,7 +103,8 @@
             <Button Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconList}" IsEnabled="False" AutomationProperties.Name="Linierte Seite, kommt später">
               <StackPanel Orientation="Horizontal"><TextBlock Text="Linierte Seite" Margin="0,0,14,0" /><TextBlock Style="{StaticResource SoonText}" /></StackPanel>
             </Button>
-            <Button x:Name="ImportButton" Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconImport}" Content="PDF oder Grafik" Click="OnImport" />
+            <Button x:Name="ImportButton" Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconImport}" Content="Als Notizseiten importieren" Click="OnImport" />
+            <Button x:Name="PlaceButton" Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconPicture}" Content="Auf dieser Seite einfügen" Click="OnPlace" />
           </StackPanel>
         </Border>
       </Popup>

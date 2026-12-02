@@ -34,7 +34,7 @@ public static class Program
         app.Startup += async (_, _) =>
         {
             app.DispatcherUnhandledException += (_, a) => { a.Handled = true; _unhandled.Add(a.Exception); };
-            try { await Run(); await CloseTests.Run(_out); await PenToolbarTests.Run(_out); Check(_unhandled.Count == 0, "kein unbehandelter Fehler: " + string.Join(" | ", _unhandled.Select(x => x.Message))); code = 0; Console.WriteLine("SELFTEST OK"); }
+            try { await Run(); await CloseTests.Run(_out); await PenToolbarTests.Run(_out); await ObjectTests.Run(_out); Check(_unhandled.Count == 0, "kein unbehandelter Fehler: " + string.Join(" | ", _unhandled.Select(x => x.Message))); code = 0; Console.WriteLine("SELFTEST OK"); }
             catch (Exception e) { Console.WriteLine("SELFTEST FEHLER\n" + e + "\nUnbehandelt: " + string.Join("\n", _unhandled)); }
             app.Shutdown();
         };
@@ -217,7 +217,7 @@ public static class Program
 
     internal static T Find<T>(FrameworkElement root, string name) where T : class => root.FindName(name) as T ?? throw new Exception("Nicht gefunden: " + name);
 
-    private static void Click(MainWindow win, string name)
+    internal static void Click(MainWindow win, string name)
     {
         var view = (FrameworkElement?)win.Editor ?? win.Library!;
         var b = Find<Button>(view, name);
@@ -226,7 +226,7 @@ public static class Program
         Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
     }
 
-    private static void Select(EditorView ed, string name) => ((ISelectionItemProvider)new RadioButtonAutomationPeer(Find<RadioButton>(ed, name))).Select();
+    internal static void Select(EditorView ed, string name) => ((ISelectionItemProvider)new RadioButtonAutomationPeer(Find<RadioButton>(ed, name))).Select();
 
     internal static async Task Settle()
     {
@@ -246,9 +246,9 @@ public static class Program
         Console.WriteLine("ok  " + what);
     }
 
-    private static void Shot(Window w, string name) => Shot((FrameworkElement)w.Content, name);
+    internal static void Shot(Window w, string name) => Shot((FrameworkElement)w.Content, name);
 
-    private static void Shot(FrameworkElement root, string name)
+    internal static void Shot(FrameworkElement root, string name)
     {
         var bmp = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
         bmp.Render(root);

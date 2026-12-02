@@ -32,9 +32,11 @@ public partial class EditorView : UserControl
     private int _page, _renderVersion;
     private double _zoom = 1;
     private Fit _fit = Fit.Page;
+    /// <summary>Seite und Maßstab, für die der Hintergrund schon gezeichnet ist.</summary>
+    private (NotePage Page, double Scale)? _drawnBackground;
     private bool _closed, _saveFailed, _penWasChosen, _updatingPageList;
 
-    public event Action? BackRequested, ImportRequested, ExportRequested;
+    public event Action? BackRequested, ImportRequested, PlaceRequested, ExportRequested;
     public Note Note => _editor.Note;
     public int PageIndex => _page;
     public bool IsClosed => _closed;
@@ -59,11 +61,17 @@ public partial class EditorView : UserControl
             _saveTimer.Start();
             UndoButton.IsEnabled = _editor.CanUndo;
             if (page is null) return;
-            if (page == Surface.Page) Surface.Refresh();
+            if (page == Surface.Page)
+            {
+                Surface.Refresh();
+                // Neue oder skalierte Objekte brauchen ein passendes Bild.
+                if (ObjectsNeedPicture()) ScheduleRender();
+            }
             if (PageItems.FirstOrDefault(i => i.Page == page) is { } item) _previews.PageChanged(item);
         };
         Surface.Editor = _editor;
         Surface.GestureStarted += CloseMenus;
+        Surface.SelectedObjectChanged += ShowObjectHint;
         Surface.GestureEnded += () => UndoButton.IsEnabled = _editor.CanUndo;
         Surface.PanRequested += d =>
         {
@@ -154,6 +162,7 @@ public partial class EditorView : UserControl
         Surface.Background = Brushes.White;
         SelectInPageList();
         BackgroundReady = false;
+        _drawnBackground = null;
         Scroller.ScrollToTop();
         ApplyFit();
         ScheduleRender();
@@ -165,6 +174,32 @@ public partial class EditorView : UserControl
         _editor.InsertPages(_page + 1, pages);
         ListPages();
         ShowPage(_page + 1);
+    }
+
+    /// <summary>Platziert Bilder und PDF-Seiten auf dem angezeigten Blatt und wechselt in den Objektmodus.</summary>
+    public void PlaceOnCurrent(IReadOnlyList<ImportedPage> contents)
+    {
+        FinishInput();
+        var page = Note.Pages[_page];
+        var wholePage = new ObjectBounds(0, 0, page.Width, page.Height);
+        // Ein einzelnes Objekt soll auch bei vergrößertem Blatt gleich zu sehen sein.
+        var area = contents.Count == 1 ? VisibleArea() ?? wholePage : wholePage;
+        var bounds = ObjectGeometry.Arrange([.. contents.Select(c => (c.Width, c.Height))], area);
+        var objects = contents.Select((c, i) => PageObject.Create(c.Source, bounds[i])).ToList();
+        _editor.AddObjects(page, objects);
+        ObjectTool.IsChecked = true;
+        Surface.SelectObject(objects[^1].Id);
+    }
+
+    /// <summary>Der sichtbare Ausschnitt des Blatts, oder null, wenn er zu klein ist.</summary>
+    private ObjectBounds? VisibleArea()
+    {
+        const double smallest = 100;
+        var viewport = new Rect(0, 0, Scroller.ViewportWidth, Scroller.ViewportHeight);
+        var visible = Scroller.TransformToDescendant(Surface).TransformBounds(viewport);
+        visible.Intersect(new Rect(0, 0, Surface.Width, Surface.Height));
+        if (visible.IsEmpty || visible.Width < smallest || visible.Height < smallest) return null;
+        return new ObjectBounds(visible.X, visible.Y, visible.Width, visible.Height);
     }
 
     private IReadOnlyList<PageItem> PageItems => PageList.ItemsSource as IReadOnlyList<PageItem> ?? [];
@@ -214,6 +249,7 @@ public partial class EditorView : UserControl
     {
         _zoom = Math.Clamp(zoom, 0.1, 6);
         Surface.LayoutTransform = new ScaleTransform(_zoom, _zoom);
+        Surface.SetZoom(_zoom);
         ScheduleRender();
     }
 
@@ -229,14 +265,27 @@ public partial class EditorView : UserControl
     {
         var version = _renderVersion;
         var page = Surface.Page!;
-        var scale = _zoom * VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var scale = PixelsPerUnit;
         try
         {
-            var r = await Task.Run(() => _renderer.Render(Note.Id, page, scale));
-            if (version != _renderVersion || _closed) return;
-            if (r is not null)
+            if (_drawnBackground != (page, scale))
             {
-                Surface.Background = new ImageBrush(Bitmaps.Create(r)) { Stretch = Stretch.Fill };
+                var r = await Task.Run(() => _renderer.Render(Note.Id, page, scale));
+                if (version != _renderVersion || _closed) return;
+                if (r is not null)
+                {
+                    Surface.Background = new ImageBrush(Bitmaps.Create(r)) { Stretch = Stretch.Fill };
+                }
+                _drawnBackground = (page, scale);
+            }
+            foreach (var pageObject in page.Objects)
+            {
+                var pixelWidth = PixelWidth(pageObject);
+                if (!Surface.ObjectNeedsPicture(pageObject.Id, pixelWidth)) continue;
+                var (width, height) = (pageObject.Bounds.Width, pageObject.Bounds.Height);
+                var picture = await Task.Run(() => Bitmaps.Create(_renderer.Render(Note.Id, pageObject.Source, width, height, scale)));
+                if (version != _renderVersion || _closed) return;
+                Surface.SetObjectPicture(pageObject.Id, picture, pixelWidth);
             }
             BackgroundReady = true;
         }
@@ -245,6 +294,12 @@ public partial class EditorView : UserControl
             if (version == _renderVersion && !_closed) Status.Text = "Vorlage nicht lesbar: " + e.Message;
         }
     }
+
+    private double PixelsPerUnit => _zoom * VisualTreeHelper.GetDpi(this).DpiScaleX;
+
+    private int PixelWidth(PageObject pageObject) => (int)Math.Round(pageObject.Bounds.Width * PixelsPerUnit);
+
+    private bool ObjectsNeedPicture() => Surface.Page!.Objects.Any(o => Surface.ObjectNeedsPicture(o.Id, PixelWidth(o)));
 
     // --- Bedienung ---
 
@@ -321,7 +376,31 @@ public partial class EditorView : UserControl
     private void OnTool(object s, RoutedEventArgs e)
     {
         if (Surface is null) return; // während InitializeComponent
-        Surface.Tool = EraserTool.IsChecked == true ? InkTool.Eraser : HandTool.IsChecked == true ? InkTool.Hand : InkTool.Pen;
+        Surface.Tool = EraserTool.IsChecked == true ? InkTool.Eraser
+            : HandTool.IsChecked == true ? InkTool.Hand
+            : ObjectTool.IsChecked == true ? InkTool.Objects
+            : InkTool.Pen;
+        ObjectBar.Visibility = Surface.Tool == InkTool.Objects ? Visibility.Visible : Visibility.Collapsed;
+        ShowObjectHint();
+    }
+
+    private void ShowObjectHint()
+    {
+        var hasSelection = Surface.SelectedObjectId is not null;
+        DeleteObjectButton.IsEnabled = hasSelection;
+        ObjectHint.Text = hasSelection
+            ? "Objekt gewählt: ziehen verschiebt, Ecken ändern die Größe. Zum Schreiben „Stift“ wählen."
+            : Surface.Page?.Objects.IsEmpty == false
+                ? "Objekt antippen, um es auszuwählen. Zum Schreiben „Stift“ wählen."
+                : "Auf diesem Blatt gibt es noch keine Objekte. Über „Einfügen“ kommen welche dazu.";
+    }
+
+    private void OnDeleteObject(object s, RoutedEventArgs e) => DeleteSelectedObject();
+
+    private void DeleteSelectedObject()
+    {
+        FinishInput();
+        Surface.DeleteSelectedObject();
     }
 
     private void OnUndo(object s, RoutedEventArgs e) => Undo();
@@ -337,6 +416,12 @@ public partial class EditorView : UserControl
     {
         base.OnPreviewKeyDown(e);
         if (e.Key == Key.Escape) CloseMenus();
+        if (e.Key == Key.Delete && Surface.Tool == InkTool.Objects && !TitleBox.IsKeyboardFocused)
+        {
+            DeleteSelectedObject();
+            e.Handled = true;
+            return;
+        }
         if (e.Key != Key.Z || Keyboard.Modifiers != ModifierKeys.Control || TitleBox.IsKeyboardFocused) return;
         Undo();
         e.Handled = true;
@@ -359,6 +444,12 @@ public partial class EditorView : UserControl
     {
         CloseMenus();
         ImportRequested?.Invoke();
+    }
+
+    private void OnPlace(object s, RoutedEventArgs e)
+    {
+        CloseMenus();
+        PlaceRequested?.Invoke();
     }
 
     private void OnExport(object s, RoutedEventArgs e) => ExportRequested?.Invoke();

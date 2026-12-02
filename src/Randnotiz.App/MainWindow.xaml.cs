@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     private bool _closeNow, _busy, _leaving, _exitQueued;
 
     public EditorView? Editor => Host.Content as EditorView;
+    public PagePicker? Picker => PickerHost.Content as PagePicker;
     public LibraryView? Library => (Host.Content as BrowseView)?.Library;
 
     public MainWindow(NoteStore store)
@@ -62,6 +63,31 @@ public partial class MainWindow : Window
         if (Editor is not { } editor) return;
         var pages = await RunBusyAsync("Datei wird importiert …", () => Importer.Import(_store, editor.Note.Id, file));
         if (pages is not null) editor.InsertAfterCurrent(pages);
+    }
+
+    /// <summary>Platziert eine Grafik oder ausgewählte PDF-Seiten als Objekte auf dem angezeigten Blatt.</summary>
+    public async Task PlaceOnOpenAsync(string path)
+    {
+        if (Editor is not { } editor) return;
+        using var file = await RunBusyAsync("Datei wird gelesen …", () => ImportFile.Open(path));
+        if (file is null || await PickPagesAsync(file) is not { Count: > 0 } pages) return;
+        var contents = await RunBusyAsync("Wird eingefügt …", () => file.Store(_store, editor.Note.Id, pages));
+        if (contents is not null && !editor.IsClosed) editor.PlaceOnCurrent(contents);
+    }
+
+    /// <summary>Fragt bei mehreren Seiten, welche gemeint sind. null heißt: abgebrochen.</summary>
+    private async Task<IReadOnlyList<int>?> PickPagesAsync(ImportFile file)
+    {
+        if (file.PageSizes.Count == 1) return [0];
+        var picker = new PagePicker(file);
+        PickerHost.Content = picker;
+        Host.IsEnabled = false;
+        try { return await picker.Result; }
+        finally
+        {
+            PickerHost.Content = null;
+            Host.IsEnabled = true;
+        }
     }
 
     public async Task<bool> ExportOpenAsync(string file)
@@ -128,6 +154,7 @@ public partial class MainWindow : Window
         if (_closeNow || (Editor is null && !_busy)) return;
         e.Cancel = true;
         if (_busy || _exitQueued) return;
+        Picker?.Cancel();
         _exitQueued = true;
         // Erst nach dem Ende von OnClosing weitermachen: Ist alles schon gespeichert, läuft der
         // Ablauf ohne Pause durch, und Close() wäre hier noch verboten.
@@ -148,6 +175,7 @@ public partial class MainWindow : Window
         var editor = new EditorView(_store, note);
         editor.BackRequested += async () => await CloseEditorAsync();
         editor.ImportRequested += async () => { if (PickImport() is { } file) await ImportIntoOpenAsync(file); };
+        editor.PlaceRequested += async () => { if (PickImport() is { } file) await PlaceOnOpenAsync(file); };
         editor.ExportRequested += async () =>
         {
             var dialog = new SaveFileDialog { Filter = "PDF-Dokument|*.pdf", DefaultExt = ".pdf", AddExtension = true, FileName = SafeName(editor.Note.Title) };

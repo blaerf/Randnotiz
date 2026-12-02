@@ -4,15 +4,17 @@ using System.Windows.Ink;
 using System.Windows.Input;
 using System.Windows.Input.StylusPlugIns;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Randnotiz.Core;
 
 namespace Randnotiz.App;
 
-public enum InkTool { Pen, Eraser, Hand }
+public enum InkTool { Pen, Eraser, Hand, Objects }
 
 /// <summary>Schreibfläche einer Seite. Aufbau nach dem Microsoft-Muster „Creating an Ink Input Control“:
 /// DynamicRenderer zeichnet schon im Stift-Thread, InkPresenter zeigt die fertigen Striche.
-/// Finger schreiben nicht, sie verschieben die Ansicht.</summary>
+/// Finger schreiben nicht, sie verschieben die Ansicht.
+/// Objekte liegen unter der Handschrift und reagieren nur mit dem Werkzeug „Objekte“.</summary>
 public sealed class InkSurface : Border
 {
     private const float EraserRadius = 9;
@@ -46,6 +48,9 @@ public sealed class InkSurface : Border
 
     private readonly InkPresenter _presenter = new();
     private readonly PenRenderer _pen = new();
+    private readonly ObjectEditing _objects = new();
+    private readonly ObjectLayer _objectLayer = new();
+    private readonly ObjectHandles _objectHandles;
     private readonly Dictionary<InkStroke, Stroke> _shown = new(ReferenceEqualityComparer.Instance);
     private readonly List<InkPoint> _points = [];
     private NotePage? _page;
@@ -60,7 +65,15 @@ public sealed class InkSurface : Border
     public event Action? GestureStarted, GestureEnded;
     public event Action<Vector>? PanRequested;
 
-    public NoteEditor? Editor { get; set; }
+    /// <summary>Ein anderes oder kein Objekt ist gewählt, oder die Seite hat sich geändert.</summary>
+    public event Action? SelectedObjectChanged;
+
+    public NoteEditor? Editor
+    {
+        get => _objects.Editor;
+        set => _objects.Editor = value;
+    }
+
     public FrameworkElement? ViewportElement { get; set; }
 
     public InkSurface()
@@ -69,7 +82,9 @@ public sealed class InkSurface : Border
         Focusable = false;
         Background = Brushes.White;
         Cursor = Cursors.Pen;
-        Child = _presenter;
+        _objectHandles = new ObjectHandles(_objects);
+        Child = new Grid { Children = { _objectLayer, _presenter, _objectHandles } };
+        _objects.Changed += ShowObjects;
         Stylus.SetIsPressAndHoldEnabled(this, false);
         Stylus.SetIsFlicksEnabled(this, false);
         Stylus.SetIsTapFeedbackEnabled(this, false);
@@ -89,6 +104,8 @@ public sealed class InkSurface : Border
             _page = value;
             _shown.Clear();
             _presenter.Strokes = [];
+            _objectLayer.Clear();
+            _objects.SetPage(value);
             if (value is null) return;
             (Width, Height) = (value.Width, value.Height);
             Refresh();
@@ -102,8 +119,9 @@ public sealed class InkSurface : Border
         {
             FinishInput();
             _tool = value;
+            _objects.SetActive(value == InkTool.Objects);
             _pen.Suspended = value != InkTool.Pen;
-            Cursor = value switch { InkTool.Eraser => Cursors.Cross, InkTool.Hand => Cursors.Hand, _ => Cursors.Pen };
+            Cursor = value switch { InkTool.Eraser => Cursors.Cross, InkTool.Hand => Cursors.Hand, InkTool.Objects => Cursors.Arrow, _ => Cursors.Pen };
         }
     }
 
@@ -123,6 +141,7 @@ public sealed class InkSurface : Border
     public void Refresh()
     {
         if (_page is null) return;
+        _objects.PageChanged();
         var wanted = new HashSet<InkStroke>(_page.Strokes, ReferenceEqualityComparer.Instance);
         foreach (var gone in _shown.Keys.Where(s => !wanted.Contains(s)).ToList())
         {
@@ -139,6 +158,23 @@ public sealed class InkSurface : Border
         }
     }
 
+    // --- Objekte ---
+
+    public Guid? SelectedObjectId => _objects.SelectedId;
+
+    public void SelectObject(Guid objectId) => _objects.Select(objectId);
+    public void DeleteSelectedObject() => _objects.DeleteSelected();
+    public void SetZoom(double zoom) => _objects.SetZoom(zoom);
+    public bool ObjectNeedsPicture(Guid objectId, int pixelWidth) => _objectLayer.NeedsPicture(objectId, pixelWidth);
+    public void SetObjectPicture(Guid objectId, BitmapSource picture, int pixelWidth) => _objectLayer.SetPicture(objectId, picture, pixelWidth);
+
+    private void ShowObjects()
+    {
+        if (_objects.Page is { } page) _objectLayer.Show(page.Objects, _objects.ShownBounds);
+        _objectHandles.InvalidateVisual();
+        SelectedObjectChanged?.Invoke();
+    }
+
     // --- Gemeinsamer Ablauf für Stift und Maus ---
 
     public void Begin(InkTool tool, IEnumerable<InkPoint> points, Point viewport)
@@ -149,6 +185,11 @@ public sealed class InkSurface : Border
         _gesture = tool;
         _lastPan = viewport;
         if (tool == InkTool.Eraser) Editor.BeginErase(_page);
+        if (tool == InkTool.Objects)
+        {
+            if (LastPosition(points) is { } position) _objects.Press(position);
+            return;
+        }
         Continue(points, viewport);
     }
 
@@ -158,6 +199,11 @@ public sealed class InkSurface : Border
         {
             PanRequested?.Invoke(viewport - _lastPan);
             _lastPan = viewport;
+            return;
+        }
+        if (_gesture == InkTool.Objects)
+        {
+            if (LastPosition(points) is { } position) _objects.Drag(position);
             return;
         }
         foreach (var point in points)
@@ -177,9 +223,13 @@ public sealed class InkSurface : Border
         _mouseStroke = null;
         if (gesture == InkTool.Pen && _points.Count > 0) Editor!.AddStroke(_page!, InkStroke.Create(_argb, _strokeWidth, _points));
         if (gesture == InkTool.Eraser) Editor!.EndErase();
+        if (gesture == InkTool.Objects) _objects.Release();
         _points.Clear();
         GestureEnded?.Invoke();
     }
+
+    private static Point? LastPosition(IEnumerable<InkPoint> points)
+        => points.Select(p => (Point?)new Point(p.X, p.Y)).LastOrDefault();
 
     // --- Stift ---
     //
