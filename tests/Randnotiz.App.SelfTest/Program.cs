@@ -18,6 +18,7 @@ namespace Randnotiz.App.SelfTest;
 public static class Program
 {
     private static string _out = "";
+    private static readonly List<Exception> _unhandled = [];
 
     [STAThread]
     public static int Main(string[] args)
@@ -30,8 +31,9 @@ public static class Program
         var code = 1;
         app.Startup += async (_, _) =>
         {
-            try { await Run(); code = 0; Console.WriteLine("SELFTEST OK"); }
-            catch (Exception e) { Console.WriteLine("SELFTEST FEHLER\n" + e); }
+            app.DispatcherUnhandledException += (_, a) => { a.Handled = true; _unhandled.Add(a.Exception); };
+            try { await Run(); await CloseTests.Run(_out); Check(_unhandled.Count == 0, "kein unbehandelter Fehler: " + string.Join(" | ", _unhandled.Select(x => x.Message))); code = 0; Console.WriteLine("SELFTEST OK"); }
+            catch (Exception e) { Console.WriteLine("SELFTEST FEHLER\n" + e + "\nUnbehandelt: " + string.Join("\n", _unhandled)); }
             app.Shutdown();
         };
         app.Run();
@@ -143,16 +145,16 @@ public static class Program
         Check(new NoteStore(store.Root).Load(id).Pages[1].Strokes.Length == 1, "Strich direkt vor dem Schließen gespeichert");
     }
 
-    private static NotePage Page(EditorView ed) => ed.Note.Pages[ed.PageIndex];
+    internal static NotePage Page(EditorView ed) => ed.Note.Pages[ed.PageIndex];
 
-    private static void Wave(InkSurface s, float y)
+    internal static void Wave(InkSurface s, float y)
     {
         s.Begin(InkTool.Pen, [new(80, y, 0)], default);
         s.Continue(Enumerable.Range(1, 200).Select(i => new InkPoint(80 + i * 3, y + 60 * MathF.Sin(i / 12f), i / 200f)), default);
         s.FinishInput();
     }
 
-    private static T Find<T>(FrameworkElement root, string name) where T : class => root.FindName(name) as T ?? throw new Exception("Nicht gefunden: " + name);
+    internal static T Find<T>(FrameworkElement root, string name) where T : class => root.FindName(name) as T ?? throw new Exception("Nicht gefunden: " + name);
 
     private static void Click(MainWindow win, string name)
     {
@@ -165,19 +167,19 @@ public static class Program
 
     private static void Select(EditorView ed, string name) => ((ISelectionItemProvider)new RadioButtonAutomationPeer(Find<RadioButton>(ed, name))).Select();
 
-    private static async Task Settle()
+    internal static async Task Settle()
     {
         await Task.Delay(250);
         await Dispatcher.CurrentDispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
     }
 
-    private static async Task WaitFor(Func<bool> done)
+    internal static async Task WaitFor(Func<bool> done)
     {
         for (var i = 0; i < 200; i++) { if (done()) return; await Task.Delay(50); }
         throw new Exception("Zeitüberschreitung");
     }
 
-    private static void Check(bool ok, string what)
+    internal static void Check(bool ok, string what)
     {
         if (!ok) throw new Exception("Fehlgeschlagen: " + what);
         Console.WriteLine("ok  " + what);

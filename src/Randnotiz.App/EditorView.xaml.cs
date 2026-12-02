@@ -22,11 +22,12 @@ public partial class EditorView : UserControl
     private int _page, _width = 2, _renderVersion;
     private double _zoom = 1;
     private Fit _fit = Fit.Page;
-    private bool _closed;
+    private bool _closed, _saveFailed;
 
     public event Action? BackRequested, ImportRequested, ExportRequested;
     public Note Note => _editor.Note;
     public int PageIndex => _page;
+    public bool IsClosed => _closed;
     public bool BackgroundReady { get; private set; }
 
     public EditorView(NoteStore store, Note note)
@@ -80,17 +81,30 @@ public partial class EditorView : UserControl
         try
         {
             await _saver.SaveAsync();
+            _saveFailed = false;
             if (_saver.IsDirty) _saveTimer.Start();
             else Status.Text = "Gespeichert";
             return !_saver.IsDirty;
         }
         catch (Exception e)
         {
+            _saveFailed = true;
             Status.Text = "Nicht gespeichert!";
             Status.ToolTip = e.Message;
             if (!_closed) _saveTimer.Start(); // erneut versuchen
             return false;
         }
+    }
+
+    /// <summary>Speichert, bis nichts mehr offen ist. false heißt: Schreiben ist fehlgeschlagen.</summary>
+    public async Task<bool> SaveAllAsync()
+    {
+        do
+        {
+            await SaveAsync();
+            if (_saveFailed) return false;
+        } while (_saver.IsDirty);
+        return true;
     }
 
     public void Flush()

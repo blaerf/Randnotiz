@@ -6,10 +6,13 @@ using Randnotiz.Core;
 
 namespace Randnotiz.App;
 
+public enum FlushResult { NothingOpen, Saved, Failed }
+
 public partial class MainWindow : Window
 {
     private readonly NoteStore _store;
-    private bool _closeNow, _busy;
+    private Task<bool> _leaveTask = Task.FromResult(true);
+    private bool _closeNow, _busy, _leaving, _exitQueued;
 
     public EditorView? Editor => Host.Content as EditorView;
     public LibraryView? Library => Host.Content as LibraryView;
@@ -61,37 +64,73 @@ public partial class MainWindow : Window
     /// <summary>Speichert und kehrt zur Übersicht zurück; bei einem Fehler bleibt die Notiz offen.</summary>
     public async Task<bool> CloseEditorAsync()
     {
-        if (Editor is not { } editor || _busy) return Editor is null;
-        // Während des Speicherns keine weiteren Striche annehmen.
-        IsEnabled = false;
-        try
-        {
-            if (!await editor.SaveAsync() && MessageBox.Show(this,
-                    "Die letzten Änderungen konnten nicht gespeichert werden.\nTrotzdem schließen und diese Änderungen verlieren?",
-                    "Randnotiz", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return false;
-        }
-        finally { IsEnabled = true; }
-        editor.Close();
-        ShowLibrary();
+        if (!await SaveAndReleaseEditorAsync()) return false;
+        if (!_closeNow) ShowLibrary();
         return true;
     }
 
-    public bool TryFlush()
+    /// <summary>Läuft das Schließen schon, warten alle weiteren Aufrufer auf dasselbe Ergebnis.</summary>
+    private Task<bool> SaveAndReleaseEditorAsync()
     {
-        try { Editor?.Flush(); return true; }
-        catch { return false; }
+        if (Editor is not { IsClosed: false } editor) return Task.FromResult(true);
+        if (_busy) return Task.FromResult(false);
+        return _leaving ? _leaveTask : _leaveTask = LeaveAsync(editor);
     }
 
-    protected override async void OnClosing(CancelEventArgs e)
+    private async Task<bool> LeaveAsync(EditorView editor)
+    {
+        _leaving = true;
+        IsEnabled = false;
+        try
+        {
+            // Auch einen noch nicht abgesetzten Strich übernehmen.
+            editor.FinishInput();
+            if (!await editor.SaveAllAsync() && MessageBox.Show(this,
+                    "Die letzten Änderungen konnten nicht gespeichert werden.\nTrotzdem schließen und diese Änderungen verlieren?",
+                    "Randnotiz", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return false;
+            editor.Close();
+            return true;
+        }
+        finally
+        {
+            _leaving = false;
+            IsEnabled = true;
+        }
+    }
+
+    /// <summary>Sofortiges Speichern nach einem Fehler oder beim Abmelden.</summary>
+    public FlushResult TryFlush()
+    {
+        if (Editor is not { IsClosed: false } editor) return FlushResult.NothingOpen;
+        try { editor.Flush(); return FlushResult.Saved; }
+        catch { return FlushResult.Failed; }
+    }
+
+    /// <summary>Beim Abmelden ist schon gespeichert; das Fenster darf dann ohne Umweg schließen.</summary>
+    public void PrepareSessionEnd()
+    {
+        if (TryFlush() != FlushResult.Failed) _closeNow = true;
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
     {
         base.OnClosing(e);
-        if (_closeNow) return;
-        if (_busy) { e.Cancel = true; return; }
-        if (Editor is null) return;
+        if (_closeNow || (Editor is null && !_busy)) return;
         e.Cancel = true;
-        if (!await CloseEditorAsync()) return;
-        _closeNow = true;
-        Close();
+        if (_busy || _exitQueued) return;
+        _exitQueued = true;
+        // Erst nach dem Ende von OnClosing weitermachen: Ist alles schon gespeichert, läuft der
+        // Ablauf ohne Pause durch, und Close() wäre hier noch verboten.
+        Dispatcher.BeginInvoke(async () =>
+        {
+            try
+            {
+                if (!await SaveAndReleaseEditorAsync()) return;
+                _closeNow = true;
+                Close();
+            }
+            finally { _exitQueued = false; }
+        });
     }
 
     private void ShowEditor(Note note)
@@ -119,7 +158,7 @@ public partial class MainWindow : Window
 
     private async Task<T?> RunBusyAsync<T>(string text, Func<T> work) where T : class
     {
-        if (_busy) return null;
+        if (_busy || _leaving) return null;
         _busy = true;
         Editor?.FinishInput();
         BusyText.Text = text;

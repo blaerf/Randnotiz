@@ -27,11 +27,17 @@ public partial class App : Application
         DispatcherUnhandledException += (_, args) =>
         {
             args.Handled = true;
-            var saved = window.TryFlush();
-            MessageBox.Show("Es ist ein Fehler aufgetreten." + (saved ? " Deine Notiz wurde gespeichert." : " Die letzten Änderungen konnten nicht gespeichert werden.")
-                            + "\n\n" + args.Exception.Message, "Randnotiz", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(ErrorText(window.TryFlush(), args.Exception.Message), "Randnotiz", MessageBoxButton.OK, MessageBoxImage.Error);
         };
-        SessionEnding += (_, _) => window.TryFlush();
+        SessionEnding += (_, _) => window.PrepareSessionEnd();
         window.Show();
     }
+
+    /// <summary>Nennt „gespeichert“ nur, wenn eine Notiz offen war und das Speichern gelang.</summary>
+    public static string ErrorText(FlushResult result, string detail) => "Es ist ein Fehler aufgetreten." + result switch
+    {
+        FlushResult.Saved => " Deine Notiz wurde gespeichert.",
+        FlushResult.Failed => " Die letzten Änderungen konnten nicht gespeichert werden.",
+        _ => "",
+    } + "\n\n" + detail;
 }
