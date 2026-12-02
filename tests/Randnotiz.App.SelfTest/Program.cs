@@ -1,6 +1,6 @@
 // Bedient die echte Oberfläche einmal komplett durch: anlegen, schreiben, radieren, Undo,
 // importieren, speichern, schließen, neu öffnen, exportieren. Legt Bildschirmfotos im Ordner args[0] ab.
-// Stiftereignisse kommen hier nicht vom Windows-Treiber; Punkte mit Druck gehen direkt an die Schreibfläche.
+// Punkte mit Druck gehen hier direkt an die Schreibfläche; nur PenToolbarTests nutzt einen nachgebauten Stift.
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
@@ -34,7 +34,7 @@ public static class Program
         app.Startup += async (_, _) =>
         {
             app.DispatcherUnhandledException += (_, a) => { a.Handled = true; _unhandled.Add(a.Exception); };
-            try { await Run(); await CloseTests.Run(_out); Check(_unhandled.Count == 0, "kein unbehandelter Fehler: " + string.Join(" | ", _unhandled.Select(x => x.Message))); code = 0; Console.WriteLine("SELFTEST OK"); }
+            try { await Run(); await CloseTests.Run(_out); await PenToolbarTests.Run(_out); Check(_unhandled.Count == 0, "kein unbehandelter Fehler: " + string.Join(" | ", _unhandled.Select(x => x.Message))); code = 0; Console.WriteLine("SELFTEST OK"); }
             catch (Exception e) { Console.WriteLine("SELFTEST FEHLER\n" + e + "\nUnbehandelt: " + string.Join("\n", _unhandled)); }
             app.Shutdown();
         };

@@ -1,0 +1,163 @@
+using System.Collections.ObjectModel;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Threading;
+
+namespace Randnotiz.App.SelfTest;
+
+/// <summary>Nachgebauter Stift für Tests ohne Stifttreiber. Er speist Rohdaten dort ein, wo sonst der
+/// Treiber sie abliefert. Alles danach ist echtes WPF: Treffertest, Stylus-Ereignisse, Capture und
+/// die Umwandlung in Mausklicks. WPF bietet dafür keine öffentliche Schnittstelle, deshalb Reflection.</summary>
+internal sealed class FakePen : IDisposable
+{
+    private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+    private const int TabletId = 901, StylusId = 77;
+    /// <summary>Mit dieser Kennung markiert Windows Mausmeldungen, die von einem Stift stammen.</summary>
+    private const uint MouseMessageFromPen = 0xFF515700;
+
+    private static readonly Assembly Core = typeof(Stylus).Assembly;
+
+    private readonly PresentationSource _source;
+    private readonly object _logic, _penContext, _tabletImpl, _stylusImpl;
+    private readonly List<TabletDevice> _tabletList;
+
+    public FakePen(Window window)
+    {
+        _source = PresentationSource.FromVisual(window)!;
+        _logic = GetStatic(WpfType("System.Windows.Input.StylusLogic"), "CurrentStylusLogic");
+        if (_logic.GetType().Name != "WispLogic") throw new Exception("Unerwartete Stiftlogik: " + _logic.GetType());
+
+        _tabletImpl = CreateTablet();
+        _stylusImpl = Create("System.Windows.Input.StylusWisp.WispStylusDevice", _tabletImpl, "Teststift", StylusId, false, Create("System.Windows.Input.StylusButtonCollection", new List<StylusButton>()));
+        var styluses = Array.CreateInstance(WpfType("System.Windows.Input.StylusDeviceBase"), 1);
+        styluses.SetValue(_stylusImpl, 0);
+        Set(_tabletImpl, "_stylusDeviceCollection", Create("System.Windows.Input.StylusDeviceCollection", styluses));
+
+        _tabletList = (List<TabletDevice>)Get(Get(_logic, "WispTabletDevices")!, "TabletDevices")!;
+        _tabletList.Add((TabletDevice)Get(_tabletImpl, "TabletDevice")!);
+        Set(_logic, "_inputEnabled", true);
+
+        _penContext = CreatePenContext();
+    }
+
+    /// <summary>Meldet den Stift wieder ab, damit spätere Tests nichts davon merken.</summary>
+    public void Dispose()
+    {
+        LeaveRange();
+        _tabletList.Clear();
+        Call(_logic, "UnregisterStylusDeviceCore", Get(_stylusImpl, "StylusDevice"));
+        Set(_logic, "_inputEnabled", false);
+    }
+
+    public void Down(Point windowPosition) => Send("Down", windowPosition, 600);
+    public void Move(Point windowPosition) => Send("Move", windowPosition, 600);
+    public void Up(Point windowPosition) => Send("Up", windowPosition, 0);
+    public void Hover(Point windowPosition) => Send("InAirMove", windowPosition, 0);
+
+    public void LeaveRange()
+    {
+        if ((bool)Get(_stylusImpl, "InRange")!) Send("OutOfRange", default, 0);
+    }
+
+    /// <summary>Die Meldung „gezogen“, die Windows nach den ersten Millimetern eines Strichs schickt.</summary>
+    public void DragGesture()
+    {
+        var report = Create("System.Windows.Input.RawStylusSystemGestureInputReport", InputMode.Foreground, Environment.TickCount,
+            _source, _penContext, TabletId, StylusId, SystemGesture.Drag, 0, 0, 0);
+        Call(_logic, "ProcessInputReport", report);
+        Pump();
+    }
+
+    /// <summary>Die Mausmeldung, die Windows zusätzlich zum Aufsetzen des Stifts schickt.</summary>
+    public void PressMessage(Point windowPosition)
+    {
+        var press = Enum.Parse(WpfType("System.Windows.Input.RawMouseActions"), "Button1Press");
+        var extraInfo = new IntPtr(unchecked((int)(MouseMessageFromPen | StylusId)));
+        var report = Create("System.Windows.Input.RawMouseInputReport", InputMode.Foreground, Environment.TickCount,
+            _source, press, (int)windowPosition.X, (int)windowPosition.Y, 0, extraInfo);
+        var args = (InputEventArgs)Create("System.Windows.Input.InputReportEventArgs", Mouse.PrimaryDevice, report);
+        args.RoutedEvent = (RoutedEvent)GetStatic(typeof(InputManager), "PreviewInputReportEvent");
+        InputManager.Current.ProcessInput(args);
+        Pump();
+    }
+
+    /// <summary>Ein einzelner Tipp auf die Mitte eines Elements.</summary>
+    public void Tap(FrameworkElement target)
+    {
+        var center = CenterOf(target);
+        Hover(center);
+        Down(center);
+        PressMessage(center);
+        Up(center);
+    }
+
+    private Point CenterOf(FrameworkElement target) => Position(target, new Point(target.ActualWidth / 2, target.ActualHeight / 2));
+
+    /// <summary>Rechnet eine Stelle im Element in eine Stelle im Fensterinhalt um.</summary>
+    public Point Position(FrameworkElement target, Point inTarget) => target.TransformToAncestor(_source.RootVisual).Transform(inTarget);
+
+    private void Send(string action, Point position, int pressure)
+    {
+        var actions = Enum.Parse(WpfType("System.Windows.Input.RawStylusActions"), action);
+        int[] packet = [(int)position.X, (int)position.Y, pressure];
+        Call(_logic, "ProcessInput", actions, _penContext, TabletId, StylusId, packet, Environment.TickCount, _source);
+        Pump();
+    }
+
+    private static void Pump() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+
+    private static object CreateTablet()
+    {
+        // Ein Gerätepunkt entspricht genau einem Bildpunkt.
+        var sizes = Create("System.Windows.Input.TabletDeviceSizeInfo", new Size(4000, 4000), new Size(4000, 4000));
+        var info = Create("System.Windows.Input.TabletDeviceInfo");
+        Set(info, "Id", TabletId);
+        Set(info, "Name", "Testtablett");
+        Set(info, "SizeInfo", sizes);
+        Set(info, "DeviceType", TabletDeviceType.Stylus);
+        Set(info, "StylusPointProperties", new ReadOnlyCollection<StylusPointProperty>(
+            [StylusPointProperties.X, StylusPointProperties.Y, StylusPointProperties.NormalPressure]));
+        Set(info, "PressureIndex", 2);
+
+        // Der normale Konstruktor verlangt einen Treiber.
+        var tablet = RuntimeHelpers.GetUninitializedObject(WpfType("System.Windows.Input.WispTabletDevice"));
+        GC.SuppressFinalize(tablet);
+        Set(tablet, "_tabletInfo", info);
+        Set(tablet, "<TabletDevice>k__BackingField", Create("System.Windows.Input.TabletDevice", tablet));
+        return tablet;
+    }
+
+    private object CreatePenContext()
+    {
+        var contexts = Call(_logic, "GetPenContextsFromHwnd", _source) ?? throw new Exception("Fenster nimmt keine Stifteingabe an");
+        var context = Activator.CreateInstance(WpfType("System.Windows.Input.PenContext"), Any, null,
+            [null, IntPtr.Zero, contexts, true, true, 1, IntPtr.Zero, TabletId, 0u], null)!;
+        GC.SuppressFinalize(context);
+        Set(context, "_stylusPointDescription", new StylusPointDescription());
+        return context;
+    }
+
+    // --- Zugriff auf Interna von WPF ---
+
+    private static Type WpfType(string name) => Core.GetType(name, true)!;
+    private static object Create(string type, params object?[] args) => Activator.CreateInstance(WpfType(type), Any, null, args, null)!;
+
+    private static object? Call(object target, string method, params object?[] args)
+        => target.GetType().InvokeMember(method, Any | BindingFlags.InvokeMethod, null, target, args);
+
+    private static object? Get(object target, string property) => FindMember(target.GetType(), type => type.GetProperty(property, Any | BindingFlags.DeclaredOnly), property).GetValue(target);
+    private static void Set(object target, string field, object value) => FindMember(target.GetType(), type => type.GetField(field, Any | BindingFlags.DeclaredOnly), field).SetValue(target, value);
+
+    private static object GetStatic(Type type, string name)
+        => (type.GetProperty(name, Any)?.GetValue(null) ?? type.GetField(name, Any)?.GetValue(null))!;
+
+    /// <summary>Sucht auch in Basisklassen; deren private Felder liefert GetField sonst nicht.</summary>
+    private static T FindMember<T>(Type type, Func<Type, T?> lookup, string name) where T : class
+    {
+        for (var current = type; current is not null; current = current.BaseType)
+            if (lookup(current) is { } member) return member;
+        throw new MissingMemberException(type.FullName, name);
+    }
+}

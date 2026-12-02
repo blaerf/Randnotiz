@@ -182,6 +182,11 @@ public sealed class InkSurface : Border
     }
 
     // --- Stift ---
+    //
+    // WPF leitet aus jedem Strich auch einen Mausklick ab. Down und Up dürfen deshalb nicht als erledigt
+    // (Handled) gelten: Gilt Up als erledigt, bleibt die Maustaste für WPF gedrückt. Der nächste Tipp auf
+    // einen Knopf lässt sie dann nur los und löst nichts aus. Die abgeleiteten Mausereignisse stören
+    // nicht, der Mausteil unten überspringt sie.
 
     private static bool IsPen(StylusDevice? d) => d?.TabletDevice?.Type == TabletDeviceType.Stylus;
 
@@ -201,7 +206,6 @@ public sealed class InkSurface : Border
         CaptureStylus();
         var tool = e.Inverted ? InkTool.Eraser : _tool;
         Begin(tool, Read(e), e.GetPosition(ViewportElement));
-        e.Handled = true;
     }
 
     protected override void OnStylusMove(StylusEventArgs e)
@@ -215,11 +219,14 @@ public sealed class InkSurface : Border
     protected override void OnStylusUp(StylusEventArgs e)
     {
         base.OnStylusUp(e);
-        if (_gesture is null || !IsPen(e.StylusDevice)) return;
-        Continue(Read(e), e.GetPosition(ViewportElement));
-        FinishInput();
+        if (!IsPen(e.StylusDevice)) return;
+        if (_gesture is not null)
+        {
+            Continue(Read(e), e.GetPosition(ViewportElement));
+            FinishInput();
+        }
+        // Auch wenn der Strich schon vorzeitig endete, etwa durch Strg+Z.
         ReleaseStylusCapture();
-        e.Handled = true;
     }
 
     protected override void OnLostStylusCapture(StylusEventArgs e)
