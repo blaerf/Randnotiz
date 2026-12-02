@@ -17,18 +17,20 @@ public sealed class BackgroundRenderer(NoteStore store) : IDisposable
 
     /// <summary>scale: Pixel je Seiteneinheit.</summary>
     public RenderedPage? Render(Guid noteId, NotePage page, double scale)
+        => page.Background is { } background ? Render(noteId, background, page.Width, page.Height, scale) : null;
+
+    /// <summary>Zeichnet eine Vorlage in der Größe width × height (Seiteneinheiten).</summary>
+    public RenderedPage Render(Guid noteId, PageBackground source, double width, double height, double scale)
     {
-        if (page.Background is not { } bg) return null;
-        scale = Math.Min(scale, MaxSide / Math.Max(page.Width, page.Height));
-        var w = Math.Max(1, (int)Math.Round(page.Width * scale));
-        var h = Math.Max(1, (int)Math.Round(page.Height * scale));
-        var path = store.AssetPath(noteId, bg.Asset);
-        return bg.Kind == BackgroundKind.Pdf ? RenderPdf(path, bg.PageIndex, w, h) : RenderImage(path, w, h);
+        scale = Math.Min(scale, MaxSide / Math.Max(width, height));
+        var w = Math.Max(1, (int)Math.Round(width * scale));
+        var h = Math.Max(1, (int)Math.Round(height * scale));
+        var path = store.AssetPath(noteId, source.Asset);
+        return source.Kind == BackgroundKind.Pdf ? RenderPdf(path, source.PageIndex, w, h) : RenderImage(path, w, h);
     }
 
-    private unsafe RenderedPage RenderPdf(string path, int index, int w, int h)
+    private RenderedPage RenderPdf(string path, int index, int w, int h)
     {
-        var buffer = new byte[w * h * 4];
         lock (Pdfium.Gate)
         {
             if (_openPath != path)
@@ -37,18 +39,25 @@ public sealed class BackgroundRenderer(NoteStore store) : IDisposable
                 _open = new Pdfium.Document(File.ReadAllBytes(path));
                 _openPath = path;
             }
-            var page = Pdfium.FPDF_LoadPage(_open!.Handle, index);
-            if (page == 0) throw new RandnotizException($"Seite {index + 1} der PDF kann nicht gelesen werden.");
-            fixed (byte* p = buffer)
-            {
-                const int bgra = 4, withAnnotations = 1;
-                var bmp = Pdfium.FPDFBitmap_CreateEx(w, h, bgra, p, w * 4);
-                Pdfium.FPDFBitmap_FillRect(bmp, 0, 0, w, h, new(0xFFFFFFFF));
-                Pdfium.FPDF_RenderPageBitmap(bmp, page, 0, 0, w, h, 0, withAnnotations);
-                Pdfium.FPDFBitmap_Destroy(bmp);
-            }
-            Pdfium.FPDF_ClosePage(page);
+            return RenderPdfPage(_open!, index, w, h);
         }
+    }
+
+    /// <summary>Nur unter Pdfium.Gate aufrufen.</summary>
+    internal static unsafe RenderedPage RenderPdfPage(Pdfium.Document document, int index, int w, int h)
+    {
+        var buffer = new byte[w * h * 4];
+        var page = Pdfium.FPDF_LoadPage(document.Handle, index);
+        if (page == 0) throw new RandnotizException($"Seite {index + 1} der PDF kann nicht gelesen werden.");
+        fixed (byte* p = buffer)
+        {
+            const int bgra = 4, withAnnotations = 1;
+            var bmp = Pdfium.FPDFBitmap_CreateEx(w, h, bgra, p, w * 4);
+            Pdfium.FPDFBitmap_FillRect(bmp, 0, 0, w, h, new(0xFFFFFFFF));
+            Pdfium.FPDF_RenderPageBitmap(bmp, page, 0, 0, w, h, 0, withAnnotations);
+            Pdfium.FPDFBitmap_Destroy(bmp);
+        }
+        Pdfium.FPDF_ClosePage(page);
         return new(w, h, buffer);
     }
 

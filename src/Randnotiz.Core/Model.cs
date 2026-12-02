@@ -28,6 +28,8 @@ public sealed class NotePage
     public double Width { get; init; } = A4Width;
     public double Height { get; init; } = A4Height;
     public PageBackground? Background { get; init; }
+    /// <summary>Platzierte Bilder und PDF-Seiten; das letzte liegt oben. Striche liegen immer darüber.</summary>
+    public ImmutableArray<PageObject> Objects { get; internal set; } = [];
     public ImmutableArray<InkStroke> Strokes { get; internal set; } = [];
 }
 

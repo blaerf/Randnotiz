@@ -4,7 +4,7 @@ using SkiaSharp;
 
 namespace Randnotiz.Core;
 
-/// <summary>Schreibt eine Notiz als PDF. PDF-Vorlagen bleiben Vektor/Text, Striche werden Vektorflächen.</summary>
+/// <summary>Schreibt eine Notiz als PDF. PDF-Vorlagen und PDF-Objekte bleiben Vektor/Text, Striche werden Vektorflächen.</summary>
 public static unsafe class PdfExporter
 {
     private const double ToPoints = 72.0 / 96;
@@ -23,6 +23,7 @@ public static unsafe class PdfExporter
         var sources = new Dictionary<string, Pdfium.Document>();
         try
         {
+            using var objects = new PdfObjectWriter(store, note.Id, doc);
             for (var i = 0; i < note.Pages.Count;)
             {
                 var bg = note.Pages[i].Background;
@@ -42,7 +43,7 @@ public static unsafe class PdfExporter
                     Check(Pdfium.FPDF_ImportPagesByIndex(doc, src.Handle, p, new((uint)indices.Count), start));
             }
 
-            for (var i = 0; i < note.Pages.Count; i++) DrawInk(doc, i, note.Pages[i]);
+            for (var i = 0; i < note.Pages.Count; i++) DrawContent(doc, i, note.Pages[i], objects);
             return Save(doc);
         }
         finally
@@ -71,7 +72,7 @@ public static unsafe class PdfExporter
         finally { Pdfium.FPDF_ClosePage(page); }
     }
 
-    private static void LoadImage(nint page, nint img, string file)
+    internal static void LoadImage(nint page, nint img, string file)
     {
         if (file.EndsWith(".jpg", StringComparison.Ordinal))
         {
@@ -98,16 +99,17 @@ public static unsafe class PdfExporter
         finally { Pdfium.FPDFBitmap_Destroy(bmp); }
     }
 
-    private static void DrawInk(nint doc, int index, NotePage model)
+    /// <summary>Zeichnet Objekte und darüber die Striche auf die fertige Vorlage.</summary>
+    private static void DrawContent(nint doc, int index, NotePage model, PdfObjectWriter objects)
     {
-        if (model.Strokes.IsEmpty) return;
+        if (model.Strokes.IsEmpty && model.Objects.IsEmpty) return;
         var page = Pdfium.FPDF_LoadPage(doc, index);
         Check(page);
         try
         {
             if (HasVisibleAnnotations(page))
             {
-                // Vorhandene Anmerkungen liegen sonst über der Handschrift.
+                // Vorhandene Anmerkungen liegen sonst über Objekten und Handschrift.
                 Check(Pdfium.FPDFPage_Flatten(page, 0));
                 Pdfium.FPDF_ClosePage(page);
                 page = Pdfium.FPDF_LoadPage(doc, index);
@@ -125,6 +127,7 @@ public static unsafe class PdfExporter
                 return ((float)(ox + u * (xx - ox) + v * (yx - ox)), (float)(oy + u * (xy - oy) + v * (yy - oy)));
             }
 
+            foreach (var pageObject in model.Objects) objects.Draw(page, pageObject, Map);
             foreach (var stroke in model.Strokes)
             {
                 nint path = 0;
@@ -151,7 +154,7 @@ public static unsafe class PdfExporter
         finally { if (page != 0) Pdfium.FPDF_ClosePage(page); }
     }
 
-    private static bool HasVisibleAnnotations(nint page)
+    internal static bool HasVisibleAnnotations(nint page)
     {
         const int link = 2, popup = 16;
         var count = Pdfium.FPDFPage_GetAnnotCount(page);
@@ -197,7 +200,7 @@ public static unsafe class PdfExporter
         catch { return 0; }
     }
 
-    private static void Check(nint ok)
+    internal static void Check(nint ok)
     {
         if (ok == 0) throw new RandnotizException("Die PDF konnte nicht erstellt werden.");
     }

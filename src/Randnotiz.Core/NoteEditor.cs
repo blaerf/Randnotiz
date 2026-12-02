@@ -2,11 +2,15 @@ using System.Collections.Immutable;
 
 namespace Randnotiz.Core;
 
-/// <summary>Bearbeitet eine geöffnete Notiz und führt die Undo-Liste. Undo betrifft nur Striche.</summary>
+/// <summary>Bearbeitet eine geöffnete Notiz und führt die Undo-Liste. Undo betrifft Striche und Objekte.</summary>
 public sealed class NoteEditor(Note note)
 {
     private const int MaxUndo = 300;
-    private readonly LinkedList<(Guid PageId, ImmutableArray<InkStroke> Before)> _undo = new();
+
+    /// <summary>Zustand einer Seite vor einer Änderung.</summary>
+    private sealed record UndoStep(Guid PageId, ImmutableArray<InkStroke> Strokes, ImmutableArray<PageObject> Objects);
+
+    private readonly LinkedList<UndoStep> _undo = new();
     private (NotePage Page, ImmutableArray<InkStroke> Before)? _erase;
 
     public Note Note { get; } = note;
@@ -19,7 +23,7 @@ public sealed class NoteEditor(Note note)
     {
         if (stroke.Points.IsDefaultOrEmpty) return;
         EndErase();
-        PushUndo(page, page.Strokes);
+        PushUndo(page);
         page.Strokes = page.Strokes.Add(stroke);
         Touch(page);
     }
@@ -53,7 +57,35 @@ public sealed class NoteEditor(Note note)
     {
         if (_erase is not { } session) return;
         _erase = null;
-        if (session.Page.Strokes != session.Before) PushUndo(session.Page, session.Before);
+        if (session.Page.Strokes != session.Before) PushUndo(new UndoStep(session.Page.Id, session.Before, session.Page.Objects));
+    }
+
+    /// <summary>Platziert Objekte über den vorhandenen. Alle zusammen sind ein Undo-Schritt.</summary>
+    public void AddObjects(NotePage page, IReadOnlyList<PageObject> objects)
+    {
+        if (objects.Count > 0) ChangeObjects(page, page.Objects.AddRange(objects));
+    }
+
+    /// <summary>Verschiebt oder skaliert genau ein Objekt.</summary>
+    public void SetObjectBounds(NotePage page, Guid objectId, ObjectBounds bounds)
+    {
+        if (FindObject(page, objectId) is not { } existing || existing.Bounds == bounds) return;
+        ChangeObjects(page, page.Objects.Replace(existing, existing with { Bounds = bounds }));
+    }
+
+    public void RemoveObject(NotePage page, Guid objectId)
+    {
+        if (FindObject(page, objectId) is { } existing) ChangeObjects(page, page.Objects.Remove(existing));
+    }
+
+    private static PageObject? FindObject(NotePage page, Guid objectId) => page.Objects.FirstOrDefault(o => o.Id == objectId);
+
+    private void ChangeObjects(NotePage page, ImmutableArray<PageObject> objects)
+    {
+        EndErase();
+        PushUndo(page);
+        page.Objects = objects;
+        Touch(page);
     }
 
     /// <summary>Macht den letzten Schritt rückgängig und liefert die betroffene Seite.</summary>
@@ -63,7 +95,8 @@ public sealed class NoteEditor(Note note)
         if (_undo.Last is not { } last) return null;
         _undo.RemoveLast();
         var page = Note.Pages.First(p => p.Id == last.Value.PageId);
-        page.Strokes = last.Value.Before;
+        page.Strokes = last.Value.Strokes;
+        page.Objects = last.Value.Objects;
         Touch(page);
         return page;
     }
@@ -83,9 +116,11 @@ public sealed class NoteEditor(Note note)
         Touch(null);
     }
 
-    private void PushUndo(NotePage page, ImmutableArray<InkStroke> before)
+    private void PushUndo(NotePage page) => PushUndo(new UndoStep(page.Id, page.Strokes, page.Objects));
+
+    private void PushUndo(UndoStep step)
     {
-        _undo.AddLast((page.Id, before));
+        _undo.AddLast(step);
         if (_undo.Count > MaxUndo) _undo.RemoveFirst();
     }
 

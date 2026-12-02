@@ -66,6 +66,9 @@ internal static unsafe partial class Pdfium
     [LibraryImport(Lib)] public static partial int FPDFPageObj_SetMatrix(nint obj, Matrix* m);
     [LibraryImport(Lib)] public static partial void FPDFPage_InsertObject(nint page, nint obj);
     [LibraryImport(Lib)] public static partial int FPDFPage_GenerateContent(nint page);
+    [LibraryImport(Lib)] public static partial nint FPDF_NewXObjectFromPage(nint dest, nint src, int index);
+    [LibraryImport(Lib)] public static partial void FPDF_CloseXObject(nint xobject);
+    [LibraryImport(Lib)] public static partial nint FPDF_NewFormObjectFromXObject(nint xobject);
     [LibraryImport(Lib)] public static partial nint FPDFPageObj_NewImageObj(nint doc);
     [LibraryImport(Lib)] public static partial int FPDFImageObj_LoadJpegFileInline(nint* pages, int count, nint img, FileAccess* access);
     [LibraryImport(Lib)] public static partial int FPDFImageObj_SetBitmap(nint* pages, int count, nint img, nint bmp);

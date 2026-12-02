@@ -5,10 +5,13 @@ using System.Text.Json.Serialization;
 namespace Randnotiz.Core;
 
 /// <summary>Ein Ordner je Notiz:
-/// note.json (Titel, Seiten), ink/&lt;Seite&gt;.json (Striche), assets/&lt;sha256&gt;.&lt;ext&gt; (Vorlagen).</summary>
+/// note.json (Titel, Seiten, Objekte), ink/&lt;Seite&gt;.json (Striche), assets/&lt;sha256&gt;.&lt;ext&gt; (Vorlagen).</summary>
 public sealed class NoteStore(string root)
 {
-    private const int Schema = 1;
+    private const int InkSchema = 1;
+    /// <summary>Notizen ohne Objekte behalten Version 1. Version 2 hält ältere Programme davon ab,
+    /// die Notiz zu öffnen und dabei die Objekte zu verlieren.</summary>
+    private const int PlainNoteSchema = 1, NoteWithObjectsSchema = 2;
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -19,7 +22,8 @@ public sealed class NoteStore(string root)
     private long _version;
 
     private sealed record NoteFile(int Schema, Guid Id, string Title, DateTimeOffset Created, DateTimeOffset Modified, List<PageFile> Pages);
-    private sealed record PageFile(Guid Id, double Width, double Height, PageBackground? Background);
+    private sealed record PageFile(Guid Id, double Width, double Height, PageBackground? Background,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<PageObject>? Objects = null);
     private sealed record InkFile(int Schema, List<StrokeFile> Strokes);
     private sealed record StrokeFile(Guid Id, uint Argb, float Width, float[] Points);
 
@@ -87,8 +91,9 @@ public sealed class NoteStore(string root)
     public Snapshot Capture(Note note, IEnumerable<Guid> dirtyPages)
     {
         var dirty = dirtyPages.ToHashSet();
-        var file = new NoteFile(Schema, note.Id, note.Title, note.Created, note.Modified,
-            [.. note.Pages.Select(p => new PageFile(p.Id, p.Width, p.Height, p.Background))]);
+        var schema = note.Pages.Any(p => p.Objects.Length > 0) ? NoteWithObjectsSchema : PlainNoteSchema;
+        var file = new NoteFile(schema, note.Id, note.Title, note.Created, note.Modified,
+            [.. note.Pages.Select(ToFile)]);
         return new Snapshot
         {
             Version = Interlocked.Increment(ref _version),
@@ -107,7 +112,7 @@ public sealed class NoteStore(string root)
             Directory.CreateDirectory(Path.Combine(NoteDir(s.NoteId), "ink"));
             foreach (var (pageId, strokes) in s.Ink)
             {
-                var ink = new InkFile(Schema, [.. strokes.Select(ToFile)]);
+                var ink = new InkFile(InkSchema, [.. strokes.Select(ToFile)]);
                 AtomicWrite(InkPath(s.NoteId, pageId), JsonSerializer.SerializeToUtf8Bytes(ink, Json));
             }
             AtomicWrite(Path.Combine(NoteDir(s.NoteId), "note.json"), s.NoteJson);
@@ -134,7 +139,7 @@ public sealed class NoteStore(string root)
     {
         var f = JsonSerializer.Deserialize<NoteFile>(File.ReadAllBytes(Path.Combine(NoteDir(id), "note.json")), Json)
                 ?? throw new InvalidDataException("Leere Notizdatei");
-        CheckSchema(f.Schema);
+        CheckSchema(f.Schema, NoteWithObjectsSchema);
         if (f.Id != id || f.Title is null || f.Pages is null) throw new InvalidDataException("Ungültige Notizdatei");
         return f;
     }
@@ -144,20 +149,37 @@ public sealed class NoteStore(string root)
         // Fehlt die Strichdatei, ist das ein Fehler: nie still mit leerer Seite überschreiben.
         var ink = JsonSerializer.Deserialize<InkFile>(File.ReadAllBytes(InkPath(noteId, page.Id)), Json)
                   ?? throw new InvalidDataException("Leere Strichdatei");
-        CheckSchema(ink.Schema);
-        if (page.Background is { } background && !File.Exists(AssetPath(noteId, background.Asset)))
-            throw new FileNotFoundException("Vorlage fehlt: " + background.Asset);
+        CheckSchema(ink.Schema, InkSchema);
+        var objects = page.Objects ?? [];
+        foreach (var pageObject in objects) CheckObject(pageObject);
+        if (page.Background is { } background) CheckAsset(noteId, background);
+        foreach (var pageObject in objects) CheckAsset(noteId, pageObject.Source);
         return new NotePage
         {
             Id = page.Id, Width = page.Width, Height = page.Height, Background = page.Background,
+            Objects = [.. objects],
             Strokes = [.. ink.Strokes.Select(ToStroke)],
         };
     }
 
-    private static void CheckSchema(int schema)
+    private static void CheckSchema(int schema, int newest)
     {
-        if (schema != Schema) throw new InvalidDataException($"Unbekannte Dateiversion {schema}");
+        if (schema < 1 || schema > newest) throw new InvalidDataException($"Unbekannte Dateiversion {schema}");
     }
+
+    private static void CheckObject(PageObject? pageObject)
+    {
+        if (pageObject is not { Source.Asset: not null, Bounds: { Width: > 0, Height: > 0 } })
+            throw new InvalidDataException("Ungültiges Objekt");
+    }
+
+    private void CheckAsset(Guid noteId, PageBackground source)
+    {
+        if (!File.Exists(AssetPath(noteId, source.Asset))) throw new FileNotFoundException("Vorlage fehlt: " + source.Asset);
+    }
+
+    private static PageFile ToFile(NotePage page)
+        => new(page.Id, page.Width, page.Height, page.Background, page.Objects.IsEmpty ? null : [.. page.Objects]);
 
     private static StrokeFile ToFile(InkStroke s)
     {

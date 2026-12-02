@@ -3,7 +3,7 @@ using SkiaSharp;
 
 namespace Randnotiz.Core;
 
-/// <summary>Zeichnet eine kleine Vorschau einer Seite: Vorlage und Striche.</summary>
+/// <summary>Zeichnet eine kleine Vorschau einer Seite: Vorlage, Objekte und Striche.</summary>
 public static class PageThumbnail
 {
     /// <param name="width">Breite der Vorschau in Pixeln; die Höhe folgt aus der Seite.</param>
@@ -16,7 +16,8 @@ public static class PageThumbnail
         canvas.Clear(SKColors.White);
 
         if (renderer.Render(noteId, page, scale) is { } background)
-            DrawBackground(canvas, background, width, height);
+            DrawImage(canvas, background, new SKRect(0, 0, width, height));
+        foreach (var pageObject in page.Objects) DrawObject(canvas, renderer, noteId, pageObject, scale);
 
         canvas.Scale((float)scale);
         foreach (var stroke in page.Strokes) DrawStroke(canvas, stroke);
@@ -24,12 +25,21 @@ public static class PageThumbnail
         return new RenderedPage(width, height, bitmap.Bytes);
     }
 
-    private static void DrawBackground(SKCanvas canvas, RenderedPage background, int width, int height)
+    private static void DrawImage(SKCanvas canvas, RenderedPage picture, SKRect target)
     {
-        using var bitmap = new SKBitmap(new SKImageInfo(background.Width, background.Height, SKColorType.Bgra8888, SKAlphaType.Opaque));
-        Marshal.Copy(background.Bgra, 0, bitmap.GetPixels(), background.Bgra.Length);
+        using var bitmap = new SKBitmap(new SKImageInfo(picture.Width, picture.Height, SKColorType.Bgra8888, SKAlphaType.Opaque));
+        Marshal.Copy(picture.Bgra, 0, bitmap.GetPixels(), picture.Bgra.Length);
         using var image = SKImage.FromBitmap(bitmap);
-        canvas.DrawImage(image, new SKRect(0, 0, width, height), new SKSamplingOptions(SKFilterMode.Linear));
+        canvas.DrawImage(image, target, new SKSamplingOptions(SKFilterMode.Linear));
+    }
+
+    private static void DrawObject(SKCanvas canvas, BackgroundRenderer renderer, Guid noteId, PageObject pageObject, double scale)
+    {
+        var bounds = pageObject.Bounds;
+        var image = renderer.Render(noteId, pageObject.Source, bounds.Width, bounds.Height, scale);
+        var target = SKRect.Create(
+            (float)(bounds.X * scale), (float)(bounds.Y * scale), (float)(bounds.Width * scale), (float)(bounds.Height * scale));
+        DrawImage(canvas, image, target);
     }
 
     private static void DrawStroke(SKCanvas canvas, InkStroke stroke)
