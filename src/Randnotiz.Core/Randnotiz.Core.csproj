@@ -4,6 +4,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Randnotiz.Core.Tests" />
     <PackageReference Include="bblanchon.PDFium.Win32" Version="160.0.8193" />
     <PackageReference Include="SkiaSharp" Version="4.159.0" />
   </ItemGroup>

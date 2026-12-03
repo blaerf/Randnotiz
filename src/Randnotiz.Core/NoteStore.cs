@@ -37,7 +37,7 @@ public sealed class NoteStore(string root)
     }
 
     public string Root { get; } = root;
-    private string NoteDir(Guid id) => Path.Combine(Root, id.ToString("N"));
+    internal string NoteDir(Guid id) => Path.Combine(Root, id.ToString("N"));
     public string AssetPath(Guid noteId, string asset) => Path.Combine(NoteDir(noteId), "assets", Path.GetFileName(asset));
 
     public IReadOnlyList<NoteSummary> List()
@@ -158,6 +158,47 @@ public sealed class NoteStore(string root)
             if (!File.Exists(path)) AtomicWrite(path, data);
         }
         return name;
+    }
+
+    /// <summary>Alle Dateien, die zu einer Notiz gehören, relativ zu ihrem Ordner.
+    /// Wirft, wenn etwas fehlt oder nicht lesbar ist. Nicht mehr benutzte Vorlagen gehören nicht dazu.</summary>
+    internal IReadOnlyList<string> CheckedFiles(Guid id) => [.. ReadFiles(id).Select(f => f.Name)];
+
+    /// <summary>Wie CheckedFiles, mit Inhalt.</summary>
+    internal IReadOnlyList<(string Name, byte[] Data)> ReadFiles(Guid id)
+    {
+        lock (_writeLock)
+        {
+            var note = Load(id);
+            var assets = note.Pages.SelectMany(p => p.Objects.Select(o => o.Source).Append(p.Background)).OfType<PageBackground>().Select(b => b.Asset).Distinct();
+            var names = new List<string> { "note.json" };
+            names.AddRange(note.Pages.Select(p => $"ink/{p.Id:N}.json"));
+            names.AddRange(assets.Select(a => "assets/" + a));
+            try { return [.. names.Select(name => (name, ReadFile(id, name)))]; }
+            catch (Exception e) when (e is not RandnotizException)
+            {
+                throw new RandnotizException("Die Notiz kann nicht gelesen werden. Die Dateien bleiben unverändert.\n" + e.Message, e);
+            }
+        }
+    }
+
+    private byte[] ReadFile(Guid noteId, string name)
+    {
+        var data = File.ReadAllBytes(Path.Combine(NoteDir(noteId), name));
+        // Vorlagen heißen wie ihre Prüfsumme, so fällt eine Beschädigung auf.
+        var isAsset = name.StartsWith("assets/", StringComparison.Ordinal);
+        if (isAsset && Path.GetFileNameWithoutExtension(name) != BackupFormat.HashOf(data)) throw new InvalidDataException("Vorlage beschädigt: " + name);
+        return data;
+    }
+
+    /// <summary>Tauscht ganze Notizen auf der Platte aus. Vorher gemerkte Momentaufnahmen dieser Notizen sind danach ungültig.</summary>
+    internal void ReplaceOnDisk(IReadOnlyList<Guid> ids, Action replace)
+    {
+        lock (_writeLock)
+        {
+            replace();
+            foreach (var id in ids) _written[id] = Interlocked.Increment(ref _version);
+        }
     }
 
     private string InkPath(Guid noteId, Guid pageId) => Path.Combine(NoteDir(noteId), "ink", pageId.ToString("N") + ".json");

@@ -20,18 +20,26 @@ public sealed class FolderStore
     private sealed record State(ImmutableDictionary<Guid, NoteFolder> Folders, ImmutableDictionary<Guid, Guid> Notes);
 
     private readonly NoteStore _notes;
-    private State _state = new(ImmutableDictionary<Guid, NoteFolder>.Empty, ImmutableDictionary<Guid, Guid>.Empty);
+    private static readonly State Empty = new(ImmutableDictionary<Guid, NoteFolder>.Empty, ImmutableDictionary<Guid, Guid>.Empty);
+    private State _state = Empty;
 
     /// <summary>Gesetzt, wenn folders.json nicht lesbar ist. Dann bleibt die Datei unverändert und alles gesperrt.</summary>
-    public string? Error { get; }
+    public string? Error { get; private set; }
 
     private string FilePath => Path.Combine(_notes.Root, "folders.json");
 
     public FolderStore(NoteStore notes)
     {
         _notes = notes;
+        Reload();
+    }
+
+    /// <summary>Liest den Stand neu von der Platte.</summary>
+    internal void Reload()
+    {
+        (_state, Error) = (Empty, null);
         if (!File.Exists(FilePath)) return;
-        try { _state = Read(); }
+        try { _state = Parse(File.ReadAllBytes(FilePath)); }
         catch (Exception e) { Error = "Die Ordner können nicht gelesen werden. Deine Notizen sind alle unter „Alle Notizen“.\n" + e.Message; }
     }
 
@@ -124,6 +132,63 @@ public sealed class FolderStore
         Save(_state with { Notes = folderId is { } id ? _state.Notes.SetItem(noteId, id) : _state.Notes.Remove(noteId) });
     }
 
+    // --- Sicherung und Wiederherstellung ---
+
+    /// <summary>Alle Ordner und die Zuordnung der genannten Notizen, im Format von folders.json.</summary>
+    internal byte[] Serialize(IReadOnlyCollection<Guid> notes)
+        => Serialize(_state with { Notes = _state.Notes.RemoveRange(_state.Notes.Keys.Except(notes)) });
+
+    /// <summary>Notizen, die in dieser Ordnerdatei einem Ordner zugeordnet sind. Wirft bei einer ungültigen Datei.</summary>
+    internal static IEnumerable<Guid> AssignedNotes(byte[] foldersFile) => Parse(foldersFile).Notes.Keys;
+
+    internal int CountNewFolders(byte[] backup) => Merge(Parse(backup), []).Folders.Count - _state.Folders.Count;
+
+    /// <summary>Der jetzige Stand, ergänzt um fehlende Ordner der Sicherung und die Plätze der neuen Notizen.
+    /// Vorhandene Ordner und die Plätze vorhandener Notizen bleiben. null heißt: nichts zu ändern.</summary>
+    internal byte[]? Merge(byte[] backup, IReadOnlyCollection<Guid> newNotes)
+    {
+        var merged = Merge(Parse(backup), newNotes);
+        return merged == _state ? null : Serialize(merged);
+    }
+
+    private State Merge(State backup, IReadOnlyCollection<Guid> newNotes)
+    {
+        var folders = _state.Folders;
+        var known = new Dictionary<Guid, Guid>(); // Ordner der Sicherung -> Ordner hier
+        AddChildren(null);
+
+        var notes = _state.Notes;
+        foreach (var id in newNotes)
+            notes = backup.Notes.TryGetValue(id, out var folder) ? notes.SetItem(id, known[folder]) : notes.Remove(id);
+        return folders == _state.Folders && notes == _state.Notes ? _state : new State(folders, notes);
+
+        void AddChildren(Guid? backupParent)
+        {
+            Guid? parent = backupParent is { } id ? known[id] : null;
+            foreach (var folder in backup.Folders.Values.Where(f => f.ParentId == backupParent).OrderBy(f => f.Name, StringComparer.Ordinal))
+            {
+                var here = FindByName(parent, folder.Name) ?? Add(folder, parent);
+                known[folder.Id] = here.Id;
+                AddChildren(folder.Id);
+            }
+        }
+
+        NoteFolder? FindByName(Guid? parent, string name)
+        {
+            // Wie beim Anlegen zählen Groß und Klein nicht; der genau gleiche Name geht aber vor.
+            var siblings = folders.Values.Where(f => f.ParentId == parent && string.Equals(f.Name, name, StringComparison.CurrentCultureIgnoreCase)).ToList();
+            return siblings.FirstOrDefault(f => f.Name == name) ?? siblings.FirstOrDefault();
+        }
+
+        NoteFolder Add(NoteFolder folder, Guid? parent)
+        {
+            // Die Kennung kann hier schon einem umbenannten oder verschobenen Ordner gehören.
+            var added = new NoteFolder(folders.ContainsKey(folder.Id) ? Guid.NewGuid() : folder.Id, folder.Name, parent);
+            folders = folders.Add(added.Id, added);
+            return added;
+        }
+    }
+
     private NoteFolder Require(Guid id) => Find(id) ?? throw new RandnotizException("Diesen Ordner gibt es nicht mehr.");
 
     private static string CleanName(string name)
@@ -146,11 +211,10 @@ public sealed class FolderStore
     private void Save(State state)
     {
         if (Error is not null) throw new RandnotizException(Error);
-        var file = new FoldersFile(Schema, [.. state.Folders.Values], state.Notes.ToDictionary());
         try
         {
             Directory.CreateDirectory(_notes.Root);
-            NoteStore.AtomicWrite(FilePath, JsonSerializer.SerializeToUtf8Bytes(file, Json));
+            NoteStore.AtomicWrite(FilePath, Serialize(state));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -159,9 +223,12 @@ public sealed class FolderStore
         _state = state;
     }
 
-    private State Read()
+    private static byte[] Serialize(State state)
+        => JsonSerializer.SerializeToUtf8Bytes(new FoldersFile(Schema, [.. state.Folders.Values], state.Notes.ToDictionary()), Json);
+
+    private static State Parse(byte[] data)
     {
-        var file = JsonSerializer.Deserialize<FoldersFile>(File.ReadAllBytes(FilePath), Json) ?? throw new InvalidDataException("Leere Ordnerdatei");
+        var file = JsonSerializer.Deserialize<FoldersFile>(data, Json) ?? throw new InvalidDataException("Leere Ordnerdatei");
         if (file.Schema != Schema) throw new InvalidDataException($"Unbekannte Dateiversion {file.Schema}");
         if (file.Folders is null || file.Notes is null || file.Folders.Any(f => string.IsNullOrWhiteSpace(f?.Name)))
             throw new InvalidDataException("Ungültige Ordnerdatei");
