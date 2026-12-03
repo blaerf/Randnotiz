@@ -39,6 +39,13 @@ public partial class MainWindow : Window
         TitleBar.SetColors(this, (SolidColorBrush)FindResource("Frame"), (SolidColorBrush)FindResource("Ink"));
     }
 
+    protected override void OnContentRendered(EventArgs e)
+    {
+        base.OnContentRendered(e);
+        // Erst jetzt hat WPF die Textdienste angelegt.
+        WindowsHandwriting.TryEnable();
+    }
+
     public void ShowLibrary()
     {
         _browse.ShowNotes();
