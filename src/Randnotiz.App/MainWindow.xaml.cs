@@ -21,6 +21,8 @@ public partial class MainWindow : Window
     public PagePicker? Picker => PickerHost.Content as PagePicker;
     public LibraryView? Library => (Host.Content as BrowseView)?.Library;
 
+    public BackupFlow Backup { get; }
+
     public MainWindow(NoteStore store)
     {
         InitializeComponent();
@@ -30,6 +32,9 @@ public partial class MainWindow : Window
         _browse.Library.NewRequested += CreateNote;
         _browse.Library.ImportRequested += async () => { if (PickImport() is { } file) await ImportAsNoteAsync(file); };
         _browse.Library.OpenRequested += OpenNote;
+        Backup = new BackupFlow(this, store, _folders, _browse);
+        _browse.BackupRequested += async () => await Backup.BackupAsync();
+        _browse.RestoreRequested += async () => await Backup.RestoreAsync();
         ShowLibrary();
     }
 
@@ -221,7 +226,7 @@ public partial class MainWindow : Window
 
     private static string SafeName(string title) => string.Join('_', title.Split(Path.GetInvalidFileNameChars()));
 
-    private async Task<T?> RunBusyAsync<T>(string text, Func<T> work) where T : class
+    internal async Task<T?> RunBusyAsync<T>(string text, Func<T?> work) where T : class
     {
         if (_busy || _leaving) return null;
         _busy = true;

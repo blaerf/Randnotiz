@@ -18,19 +18,25 @@ public partial class BrowseView : UserControl
 
     public LibraryView Library { get; }
     public LibraryActions Actions { get; }
+    public DialogPresenter Dialogs { get; }
+
+    public event Action? BackupRequested, RestoreRequested;
 
     public BrowseView(NoteStore store, FolderStore folders)
     {
         InitializeComponent();
         _folders = folders;
         Library = new LibraryView(store, folders);
-        Actions = new LibraryActions(store, folders, DialogHost, Main);
+        Dialogs = new DialogPresenter(DialogHost, Main);
+        Actions = new LibraryActions(store, folders, Dialogs);
         Actions.Changed += Reload;
         Library.FolderOpened += OpenFolder;
         Library.FolderMenuRequested += async id => await Actions.FolderMenuAsync(id);
         Library.NoteMenuRequested += async note => await Actions.NoteMenuAsync(note);
         ShowFolderTree();
         _settings.BackRequested += ShowNotes;
+        _settings.BackupRequested += () => BackupRequested?.Invoke();
+        _settings.RestoreRequested += () => RestoreRequested?.Invoke();
         _lastNotesItem = AllItem;
         AllItem.IsChecked = true;
     }

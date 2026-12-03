@@ -57,6 +57,7 @@ public partial class LibraryView : UserControl
     private readonly FolderStore _folders;
     private LibraryScope _scope = LibraryScope.All;
     private CancellationTokenSource _previewLoading = new();
+    private Task _previewTask = Task.CompletedTask;
 
     public event Action? NewRequested, ImportRequested;
     public event Action<Guid>? OpenRequested, FolderOpened, FolderMenuRequested;
@@ -98,11 +99,18 @@ public partial class LibraryView : UserControl
         var known = _entries.Where(e => e.Preview is not null).ToDictionary(e => (e.Note.Id, e.Note.Modified), e => e.Preview);
         _entries = [.. _store.List().Select(n => new Entry(n, _folders.PathOf(_folders.FolderOf(n.Id))) { Preview = known.GetValueOrDefault((n.Id, n.Modified)) })];
         ShowEntries();
-        _ = LoadPreviewsAsync();
+        _previewTask = LoadPreviewsAsync(_previewTask);
     }
 
     /// <summary>Beendet das Laden der Vorschaubilder, solange die Übersicht nicht zu sehen ist.</summary>
     public void StopLoading() => _previewLoading.Cancel();
+
+    /// <summary>Wie StopLoading, wartet aber, bis keine Notiz mehr gelesen wird.</summary>
+    public Task StopLoadingAsync()
+    {
+        StopLoading();
+        return _previewTask;
+    }
 
     private void ShowEntries()
     {
@@ -155,11 +163,12 @@ public partial class LibraryView : UserControl
         return "In den letzten 7 Tagen wurde keine Notiz bearbeitet.";
     }
 
-    private async Task LoadPreviewsAsync()
+    private async Task LoadPreviewsAsync(Task earlier)
     {
         _previewLoading.Cancel();
         _previewLoading = new CancellationTokenSource();
         var stop = _previewLoading.Token;
+        await earlier;
         using var renderer = new BackgroundRenderer(_store);
         foreach (var entry in _entries.Where(e => e.Preview is null && e.Note.Error is null).ToList())
         {

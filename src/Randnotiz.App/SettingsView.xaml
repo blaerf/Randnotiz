@@ -14,26 +14,24 @@
       <StackPanel MaxWidth="1100" HorizontalAlignment="Stretch">
         <TextBlock Style="{StaticResource PageTitle}" Text="Sicherung und Wiederherstellung" TextWrapping="Wrap" Margin="4,16,0,24" />
 
-        <Border Style="{StaticResource Card}" Padding="20" Margin="0,0,0,16" IsEnabled="False">
+        <Border Style="{StaticResource Card}" Padding="20" Margin="0,0,0,16">
           <DockPanel>
             <Border DockPanel.Dock="Left" Style="{StaticResource BackupIcon}"><Viewbox Width="38" Height="38"><Path Style="{StaticResource Icon}" Data="{StaticResource IconCloudUp}" Stroke="{StaticResource Accent}" /></Viewbox></Border>
-            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center"><Button x:Name="BackupButton" Style="{StaticResource Primary}" Content="Sicherung erstellen" MinWidth="240" /></WrapPanel>
+            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center"><Button x:Name="BackupButton" Style="{StaticResource Primary}" Content="Sicherung erstellen" Click="OnBackup" MinWidth="240" /></WrapPanel>
             <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
               <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="Sicherung erstellen" />
-              <TextBlock Style="{StaticResource SmallText}" TextWrapping="Wrap" Text="Erstellt eine Sicherung deiner Notizen, Ordner und Einstellungen in einer Datei." />
-              <TextBlock Style="{StaticResource SoonText}" Margin="0,4,0,0" HorizontalAlignment="Left" />
+              <TextBlock Style="{StaticResource SmallText}" TextWrapping="Wrap" Text="Speichert alle Notizen und Ordner in einer einzigen Datei." />
             </StackPanel>
           </DockPanel>
         </Border>
 
-        <Border Style="{StaticResource Card}" Padding="20" IsEnabled="False">
+        <Border Style="{StaticResource Card}" Padding="20">
           <DockPanel>
             <Border DockPanel.Dock="Left" Style="{StaticResource BackupIcon}"><Viewbox Width="38" Height="38"><Path Style="{StaticResource Icon}" Data="{StaticResource IconCloudDown}" Stroke="{StaticResource Accent}" /></Viewbox></Border>
-            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center"><Button x:Name="RestoreButton" Content="Sicherung wiederherstellen" MinWidth="240" /></WrapPanel>
+            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center"><Button x:Name="RestoreButton" Content="Sicherung wiederherstellen" Click="OnRestore" MinWidth="240" /></WrapPanel>
             <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
               <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="Sicherung wiederherstellen" />
-              <TextBlock Style="{StaticResource SmallText}" TextWrapping="Wrap" Text="Stellt deine Notizen, Ordner und Einstellungen aus einer Sicherungsdatei wieder her." />
-              <TextBlock Style="{StaticResource SoonText}" Margin="0,4,0,0" HorizontalAlignment="Left" />
+              <TextBlock Style="{StaticResource SmallText}" TextWrapping="Wrap" Text="Holt Notizen und Ordner aus einer Sicherungsdatei zurück. Bei Notizen, die es schon gibt, wirst du einzeln gefragt." />
             </StackPanel>
           </DockPanel>
         </Border>

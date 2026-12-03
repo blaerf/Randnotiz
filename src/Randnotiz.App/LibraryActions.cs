@@ -1,19 +1,16 @@
 using System.Windows;
-using System.Windows.Controls;
 using Randnotiz.Core;
 
 namespace Randnotiz.App;
 
 /// <summary>Anlegen, Umbenennen, Verschieben und Löschen in der Übersicht, jeweils mit seinem Dialog.</summary>
-public sealed class LibraryActions(NoteStore notes, FolderStore folders, ContentControl host, UIElement behind)
+public sealed class LibraryActions(NoteStore notes, FolderStore folders, DialogPresenter dialogs)
 {
-    private bool _isOpen;
-
     /// <summary>Ordner oder Notizen haben sich geändert.</summary>
     public event Action? Changed;
 
     /// <summary>Der offene Dialog, sonst null.</summary>
-    public FrameworkElement? OpenDialog => host.Content as FrameworkElement;
+    public FrameworkElement? OpenDialog => dialogs.Open;
 
     public async Task CreateFolderAsync(Guid? parentId)
     {
@@ -97,19 +94,8 @@ public sealed class LibraryActions(NoteStore notes, FolderStore folders, Content
 
     private async Task<T?> ShowAsync<T>(LibraryDialog<T> dialog)
     {
-        if (_isOpen) return default;
-        _isOpen = true;
-        host.Content = dialog;
-        host.Visibility = Visibility.Visible;
-        behind.IsEnabled = false;
-        try { return await dialog.Result; }
-        finally
-        {
-            _isOpen = false;
-            host.Content = null;
-            host.Visibility = Visibility.Collapsed;
-            behind.IsEnabled = true;
-            if (dialog is NameDialog) Changed?.Invoke();
-        }
+        var result = await dialogs.ShowAsync(dialog);
+        if (dialog is NameDialog) Changed?.Invoke();
+        return result;
     }
 }

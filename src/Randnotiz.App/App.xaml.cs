@@ -22,6 +22,13 @@ public partial class App : Application
             Shutdown();
             return;
         }
+        try { RestoreSession.RecoverAfterCrash(DataRoot); }
+        catch (RandnotizException problem)
+        {
+            MessageBox.Show(problem.Message, "Randnotiz", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown();
+            return;
+        }
         var window = new MainWindow(new NoteStore(DataRoot));
         MainWindow = window;
         DispatcherUnhandledException += (_, args) =>
