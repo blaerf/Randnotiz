@@ -7,7 +7,10 @@
     <ContentControl x:Name="PickerHost" Focusable="False" />
     <Border x:Name="Busy" Visibility="Collapsed" Background="#A0FFFFFF">
       <Border Background="White" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8" Padding="40,24" HorizontalAlignment="Center" VerticalAlignment="Center">
-        <TextBlock x:Name="BusyText" FontSize="26" />
+        <StackPanel>
+          <TextBlock x:Name="BusyText" FontSize="26" HorizontalAlignment="Center" />
+          <Button x:Name="BusyCancelButton" Content="Abbrechen" MinWidth="180" Margin="0,18,0,0" HorizontalAlignment="Center" Visibility="Collapsed" Click="OnBusyCancel" />
+        </StackPanel>
       </Border>
     </Border>
   </Grid>

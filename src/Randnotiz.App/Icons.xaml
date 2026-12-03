@@ -31,5 +31,9 @@
   <Geometry x:Key="IconKeyboard">M2,6 H22 V18 H2 Z M6,10 H6.1 M10,10 H10.1 M14,10 H14.1 M18,10 H18.1 M7,14.5 H17</Geometry>
   <Geometry x:Key="IconClose">M6,6 L18,18 M18,6 L6,18</Geometry>
   <Geometry x:Key="IconLeft">M20,12 H4 M11,5 L4,12 L11,19</Geometry>
+  <Geometry x:Key="IconUp">M12,20 V4 M5,11 L12,4 L19,11</Geometry>
+  <Geometry x:Key="IconDown">M12,4 V20 M5,13 L12,20 L19,13</Geometry>
+  <Geometry x:Key="IconFirst">M12,21 V8 M5,15 L12,8 L19,15 M4,3.5 H20</Geometry>
+  <Geometry x:Key="IconLast">M12,3 V16 M5,9 L12,16 L19,9 M4,20.5 H20</Geometry>
   <Geometry x:Key="IconRight">M4,12 H20 M13,5 L20,12 L13,19</Geometry>
 </ResourceDictionary>

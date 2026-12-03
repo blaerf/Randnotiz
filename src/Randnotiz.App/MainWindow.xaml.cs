@@ -15,6 +15,7 @@ public partial class MainWindow : Window
     private readonly FolderStore _folders;
     private readonly BrowseView _browse;
     private Task<bool> _leaveTask = Task.FromResult(true);
+    private CancellationTokenSource? _busyStop;
     private bool _closeNow, _busy, _leaving, _exitQueued;
 
     public EditorView? Editor => Host.Content as EditorView;
@@ -22,6 +23,7 @@ public partial class MainWindow : Window
     public LibraryView? Library => (Host.Content as BrowseView)?.Library;
 
     public BackupFlow Backup { get; }
+    public ExportFlow Export { get; }
 
     public MainWindow(NoteStore store)
     {
@@ -35,6 +37,8 @@ public partial class MainWindow : Window
         Backup = new BackupFlow(this, store, _folders, _browse);
         _browse.BackupRequested += async () => await Backup.BackupAsync();
         _browse.RestoreRequested += async () => await Backup.RestoreAsync();
+        Export = new ExportFlow(this, store, _browse);
+        _browse.Library.ExportRequested += async notes => await Export.ExportAsync(notes);
         ShowLibrary();
     }
 
@@ -209,7 +213,7 @@ public partial class MainWindow : Window
         editor.PlaceRequested += async () => { if (PickImport() is { } file) await PlaceOnOpenAsync(file); };
         editor.ExportRequested += async () =>
         {
-            var dialog = new SaveFileDialog { Filter = "PDF-Dokument|*.pdf", DefaultExt = ".pdf", AddExtension = true, FileName = SafeName(editor.Note.Title) };
+            var dialog = new SaveFileDialog { Filter = "PDF-Dokument|*.pdf", DefaultExt = ".pdf", AddExtension = true, FileName = ExportFile.NameFor(editor.Note.Title) + ExportFile.Extension };
             if (dialog.ShowDialog(this) == true && await ExportOpenAsync(dialog.FileName))
                 MessageBox.Show(this, "Die PDF wurde gespeichert:\n" + dialog.FileName, "Randnotiz");
         };
@@ -224,12 +228,14 @@ public partial class MainWindow : Window
         return dialog.ShowDialog(this) == true ? dialog.FileName : null;
     }
 
-    private static string SafeName(string title) => string.Join('_', title.Split(Path.GetInvalidFileNameChars()));
-
-    internal async Task<T?> RunBusyAsync<T>(string text, Func<T?> work) where T : class
+    /// <summary>Arbeitet im Hintergrund und sperrt so lange die Bedienung. Mit stop erscheint ein Knopf zum Abbrechen.</summary>
+    internal async Task<T?> RunBusyAsync<T>(string text, Func<T?> work, CancellationTokenSource? stop = null) where T : class
     {
         if (_busy || _leaving) return null;
         _busy = true;
+        _busyStop = stop;
+        BusyCancelButton.IsEnabled = true;
+        BusyCancelButton.Visibility = stop is null ? Visibility.Collapsed : Visibility.Visible;
         Editor?.FinishInput();
         BusyText.Text = text;
         Busy.Visibility = Visibility.Visible;
@@ -239,9 +245,23 @@ public partial class MainWindow : Window
         finally
         {
             _busy = false;
+            _busyStop = null;
             Host.IsEnabled = true;
             Busy.Visibility = Visibility.Collapsed;
         }
+    }
+
+    /// <summary>Darf aus jedem Thread kommen.</summary>
+    internal void ReportBusy(string text) => Dispatcher.BeginInvoke(() =>
+    {
+        if (_busyStop is { IsCancellationRequested: false }) BusyText.Text = text;
+    });
+
+    private void OnBusyCancel(object s, RoutedEventArgs e)
+    {
+        BusyCancelButton.IsEnabled = false;
+        BusyText.Text = "Wird abgebrochen …";
+        _busyStop?.Cancel();
     }
 
     private void Guard(Action action)

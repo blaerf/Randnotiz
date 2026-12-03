@@ -29,10 +29,12 @@ public partial class LibraryView : UserControl
     private sealed class Entry(NoteSummary note, string folderPath) : INotifyPropertyChanged
     {
         private BitmapSource? _preview;
+        private bool _isSelecting, _isSelected;
 
         public event PropertyChangedEventHandler? PropertyChanged;
         public NoteSummary Note { get; } = note;
         public string Title => Note.Title;
+        public string OpenName => _isSelecting ? $"{Title}, {(_isSelected ? "ausgewählt" : "nicht ausgewählt")}" : Title;
         public string MenuName => "Notiz verwalten: " + Title;
         public string Date { get; } = NoteDate.Format(note.Modified.LocalDateTime, DateTime.Now);
         public string Detail { get; } = DescribePages(note) + (folderPath.Length > 0 ? " · " + folderPath : "");
@@ -40,6 +42,19 @@ public partial class LibraryView : UserControl
         private static string DescribePages(NoteSummary note) => note.Error is { } error
             ? "Nicht lesbar: " + error
             : $"{note.PageCount} {(note.PageCount == 1 ? "Seite" : "Seiten")}";
+
+        /// <summary>Beschädigte Notizen lassen sich nicht exportieren und darum nicht auswählen.</summary>
+        public bool CanSelect => Note.Error is null;
+        public bool IsUsable => !_isSelecting || CanSelect;
+        public bool IsSelected => _isSelected;
+        public Visibility NormalVisibility => _isSelecting ? Visibility.Hidden : Visibility.Visible;
+        public Visibility MarkVisibility => _isSelecting && CanSelect ? Visibility.Visible : Visibility.Collapsed;
+
+        public void ShowSelection(bool isSelecting, bool isSelected)
+        {
+            (_isSelecting, _isSelected) = (isSelecting, isSelected);
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null)); // alle Eigenschaften
+        }
 
         public BitmapSource? Preview
         {
@@ -55,6 +70,9 @@ public partial class LibraryView : UserControl
     private readonly NoteStore _store;
     private List<Entry> _entries = [];
     private readonly FolderStore _folders;
+    /// <summary>Gewählte Notizen in der Reihenfolge, in der sie angetippt wurden. Gilt über alle Ordner hinweg.</summary>
+    private readonly List<Guid> _selected = [];
+    private bool _isSelecting;
     private LibraryScope _scope = LibraryScope.All;
     private CancellationTokenSource _previewLoading = new();
     private Task _previewTask = Task.CompletedTask;
@@ -62,6 +80,7 @@ public partial class LibraryView : UserControl
     public event Action? NewRequested, ImportRequested;
     public event Action<Guid>? OpenRequested, FolderOpened, FolderMenuRequested;
     public event Action<NoteSummary>? NoteMenuRequested;
+    public event Action<IReadOnlyList<NoteSummary>>? ExportRequested;
 
     public int CardColumns
     {
@@ -98,6 +117,7 @@ public partial class LibraryView : UserControl
     {
         var known = _entries.Where(e => e.Preview is not null).ToDictionary(e => (e.Note.Id, e.Note.Modified), e => e.Preview);
         _entries = [.. _store.List().Select(n => new Entry(n, _folders.PathOf(_folders.FolderOf(n.Id))) { Preview = known.GetValueOrDefault((n.Id, n.Modified)) })];
+        _selected.RemoveAll(id => !_entries.Any(e => e.Note.Id == id && e.CanSelect));
         ShowEntries();
         _previewTask = LoadPreviewsAsync(_previewTask);
     }
@@ -130,6 +150,59 @@ public partial class LibraryView : UserControl
         ShowSubfolders(folder);
         Empty.Visibility = visible.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Empty.Text = EmptyText(search, folder);
+        ShowSelection();
+    }
+
+    private List<Entry> VisibleSelectable => [.. ((IEnumerable<Entry>)Notes.ItemsSource).Where(e => e.CanSelect)];
+
+    private void ShowSelection()
+    {
+        NormalBar.Visibility = _isSelecting ? Visibility.Collapsed : Visibility.Visible;
+        SelectBar.Visibility = _isSelecting ? Visibility.Visible : Visibility.Collapsed;
+        var selected = _selected.ToHashSet();
+        foreach (var entry in _entries) entry.ShowSelection(_isSelecting, selected.Contains(entry.Note.Id));
+        if (!_isSelecting) return;
+
+        var visible = VisibleSelectable;
+        var hiddenCount = _selected.Count - visible.Count(e => e.IsSelected);
+        ExportSelectionButton.IsEnabled = _selected.Count > 0;
+        ExportSelectionButton.Content = _selected.Count switch { 0 => "Als PDF exportieren", 1 => "1 Notiz als PDF", _ => $"{_selected.Count} Notizen als PDF" };
+        SelectAllButton.IsEnabled = visible.Count > 0;
+        SelectAllButton.Content = AllVisibleSelected(visible) ? "Alle hier abwählen" : "Alle hier auswählen";
+        HiddenSelection.Text = hiddenCount == 0 ? "" : $"davon {hiddenCount} hier nicht zu sehen";
+    }
+
+    private static bool AllVisibleSelected(List<Entry> visible) => visible.Count > 0 && visible.All(e => e.IsSelected);
+
+    /// <summary>Beendet die Auswahl und vergisst sie.</summary>
+    public void StopSelecting()
+    {
+        _isSelecting = false;
+        _selected.Clear();
+        ShowSelection();
+    }
+
+    private void OnStartSelecting(object s, RoutedEventArgs e)
+    {
+        _isSelecting = true;
+        ShowSelection();
+    }
+
+    private void OnStopSelecting(object s, RoutedEventArgs e) => StopSelecting();
+
+    private void OnSelectAll(object s, RoutedEventArgs e)
+    {
+        var visible = VisibleSelectable;
+        var ids = visible.Select(entry => entry.Note.Id).ToList();
+        if (AllVisibleSelected(visible)) _selected.RemoveAll(ids.Contains);
+        else _selected.AddRange(ids.Except(_selected).ToList());
+        ShowSelection();
+    }
+
+    private void OnExportSelection(object s, RoutedEventArgs e)
+    {
+        var notes = _entries.ToDictionary(entry => entry.Note.Id, entry => entry.Note);
+        ExportRequested?.Invoke([.. _selected.Select(id => notes[id])]);
     }
 
     private bool IsInScope(NoteSummary note)
@@ -241,5 +314,16 @@ public partial class LibraryView : UserControl
     }
 
     private void OnNotesSize(object s, SizeChangedEventArgs e) => CardColumns = Math.Max(1, (int)(e.NewSize.Width / MinCardWidth));
-    private void OnOpen(object s, RoutedEventArgs e) => OpenRequested?.Invoke(((Entry)((FrameworkElement)s).DataContext).Note.Id);
+    /// <summary>Antippen öffnet die Notiz oder wählt sie während der Auswahl an und ab.</summary>
+    private void OnOpen(object s, RoutedEventArgs e)
+    {
+        var id = ((Entry)((FrameworkElement)s).DataContext).Note.Id;
+        if (!_isSelecting)
+        {
+            OpenRequested?.Invoke(id);
+            return;
+        }
+        if (!_selected.Remove(id)) _selected.Add(id);
+        ShowSelection();
+    }
 }

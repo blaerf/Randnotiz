@@ -12,6 +12,8 @@ public abstract class LibraryDialog<T> : UserControl
 {
     private readonly TaskCompletionSource<T?> _result = new();
     private readonly StackPanel _content = new();
+    /// <summary>Knöpfe, die den Inhalt bearbeiten; sie stehen in einer eigenen Zeile über „Abbrechen“ und „Weiter“.</summary>
+    private readonly WrapPanel _tools = new();
     private readonly WrapPanel _buttons = new() { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
 
     /// <summary>Das Ergebnis; der leere Wert heißt: abgebrochen.</summary>
@@ -25,8 +27,10 @@ public abstract class LibraryDialog<T> : UserControl
         var panel = new DockPanel();
         DockPanel.SetDock(heading, Dock.Top);
         DockPanel.SetDock(_buttons, Dock.Bottom);
+        DockPanel.SetDock(_tools, Dock.Bottom);
         panel.Children.Add(heading);
         panel.Children.Add(_buttons);
+        panel.Children.Add(_tools);
         panel.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, PanningMode = PanningMode.VerticalOnly, Focusable = false, Content = _content });
         var card = new Border { Style = (Style)Application.Current.FindResource("Card"), Padding = new Thickness(22, 18, 22, 18), Width = width, Child = panel };
         // Auf schmalen Fenstern und bei wenig Höhe bleibt der Dialog ganz sichtbar.
@@ -43,13 +47,24 @@ public abstract class LibraryDialog<T> : UserControl
     protected void Finish(T? result) => _result.TrySetResult(result);
     protected void AddContent(UIElement element) => _content.Children.Add(element);
 
-    protected Button AddButton(string name, string label, Action action, bool isPrimary = false)
+    protected Button AddButton(string name, string label, Action action, bool isPrimary = false) => CreateButton(_buttons, name, label, action, isPrimary);
+
+    protected Button AddToolButton(string name, string label, string icon, Action action)
+    {
+        var button = CreateButton(_tools, name, label, action, isPrimary: false);
+        button.Tag = Application.Current.FindResource(icon);
+        button.MinWidth = 120;
+        _tools.Margin = new Thickness(0, 12, 0, 0);
+        return button;
+    }
+
+    private Button CreateButton(Panel row, string name, string label, Action action, bool isPrimary)
     {
         var button = new Button { Name = name, Content = label, MinWidth = 150 };
         if (isPrimary) button.Style = (Style)Application.Current.FindResource("Primary");
         button.Click += (_, _) => action();
         RegisterPart(name, button);
-        _buttons.Children.Add(button);
+        row.Children.Add(button);
         return button;
     }
 
@@ -77,8 +92,9 @@ public sealed class ActionDialog : LibraryDialog<string>
 {
     public sealed record Choice(string Id, string Label, string Icon);
 
-    public ActionDialog(string title, IEnumerable<Choice> choices) : base(title, 520)
+    public ActionDialog(string title, IEnumerable<Choice> choices, string? text = null) : base(title, 520)
     {
+        if (text is not null) AddParagraph(text);
         foreach (var choice in choices)
         {
             var button = new Button
