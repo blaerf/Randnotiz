@@ -4,58 +4,80 @@ using SkiaSharp;
 
 namespace Randnotiz.Core;
 
-/// <summary>Schreibt eine Notiz als PDF. PDF-Vorlagen und PDF-Objekte bleiben Vektor/Text, Striche werden Vektorflächen.</summary>
+/// <summary>Schreibt Notizen als PDF. PDF-Vorlagen und PDF-Objekte bleiben Vektor/Text, Striche werden Vektorflächen.</summary>
 public static unsafe class PdfExporter
 {
     private const double ToPoints = 72.0 / 96;
 
     public static void Export(NoteStore store, Note note, string path)
+        => ExportFile.Write(path, Build(store, [note], CancellationToken.None), overwrite: true);
+
+    /// <summary>Baut eine PDF aus allen Notizen in der angegebenen Reihenfolge.</summary>
+    internal static byte[] Build(NoteStore store, IReadOnlyList<Note> notes, CancellationToken stop)
     {
-        byte[] bytes;
-        lock (Pdfium.Gate) bytes = Build(store, note);
-        NoteStore.AtomicWrite(path, bytes);
+        lock (Pdfium.Gate) return BuildLocked(store, notes, stop);
     }
 
-    private static byte[] Build(NoteStore store, Note note)
+    private static byte[] BuildLocked(NoteStore store, IReadOnlyList<Note> notes, CancellationToken stop)
     {
         Pdfium.EnsureReady();
         var doc = Pdfium.FPDF_CreateNewDocument();
+        // Vorlagen heißen nach ihrem Inhalt, gleiche Namen in mehreren Notizen sind also dieselbe Datei.
         var sources = new Dictionary<string, Pdfium.Document>();
+        var objectWriters = new List<PdfObjectWriter>();
         try
         {
-            using var objects = new PdfObjectWriter(store, note.Id, doc);
-            for (var i = 0; i < note.Pages.Count;)
+            var pageCount = 0;
+            foreach (var note in notes)
             {
-                var bg = note.Pages[i].Background;
-                if (bg?.Kind != BackgroundKind.Pdf)
+                stop.ThrowIfCancellationRequested();
+                var objects = new PdfObjectWriter(store, note.Id, doc);
+                objectWriters.Add(objects);
+                AddPages(store, note, doc, pageCount, sources);
+                for (var i = 0; i < note.Pages.Count; i++)
                 {
-                    AddPlainPage(store, note, doc, i++);
-                    continue;
+                    stop.ThrowIfCancellationRequested();
+                    DrawContent(doc, pageCount + i, note.Pages[i], objects);
                 }
-                // Aufeinanderfolgende Seiten derselben PDF gemeinsam übernehmen: Schriften nur einmal.
-                var indices = new List<int>();
-                var start = i;
-                for (; i < note.Pages.Count && note.Pages[i].Background is { Kind: BackgroundKind.Pdf } b && b.Asset == bg.Asset; i++)
-                    indices.Add(b.PageIndex);
-                if (!sources.TryGetValue(bg.Asset, out var src))
-                    sources[bg.Asset] = src = new(File.ReadAllBytes(store.AssetPath(note.Id, bg.Asset)));
-                fixed (int* p = indices.ToArray())
-                    Check(Pdfium.FPDF_ImportPagesByIndex(doc, src.Handle, p, new((uint)indices.Count), start));
+                pageCount += note.Pages.Count;
             }
-
-            for (var i = 0; i < note.Pages.Count; i++) DrawContent(doc, i, note.Pages[i], objects);
+            if (Pdfium.FPDF_GetPageCount(doc) != pageCount || pageCount == 0) throw new RandnotizException("Die PDF konnte nicht vollständig erstellt werden.");
             return Save(doc);
         }
         finally
         {
+            foreach (var objects in objectWriters) objects.Dispose();
             Pdfium.FPDF_CloseDocument(doc);
             foreach (var s in sources.Values) s.Dispose();
         }
     }
 
-    private static void AddPlainPage(NoteStore store, Note note, nint doc, int index)
+    /// <summary>Fügt die Vorlagen und leeren Seiten einer Notiz ab firstIndex an.</summary>
+    private static void AddPages(NoteStore store, Note note, nint doc, int firstIndex, Dictionary<string, Pdfium.Document> sources)
     {
-        var model = note.Pages[index];
+        for (var i = 0; i < note.Pages.Count;)
+        {
+            var bg = note.Pages[i].Background;
+            if (bg?.Kind != BackgroundKind.Pdf)
+            {
+                AddPlainPage(store, note, doc, note.Pages[i], firstIndex + i);
+                i++;
+                continue;
+            }
+            // Aufeinanderfolgende Seiten derselben PDF gemeinsam übernehmen: Schriften nur einmal.
+            var indices = new List<int>();
+            var start = i;
+            for (; i < note.Pages.Count && note.Pages[i].Background is { Kind: BackgroundKind.Pdf } b && b.Asset == bg.Asset; i++)
+                indices.Add(b.PageIndex);
+            if (!sources.TryGetValue(bg.Asset, out var src))
+                sources[bg.Asset] = src = new(File.ReadAllBytes(store.AssetPath(note.Id, bg.Asset)));
+            fixed (int* p = indices.ToArray())
+                Check(Pdfium.FPDF_ImportPagesByIndex(doc, src.Handle, p, new((uint)indices.Count), firstIndex + start));
+        }
+    }
+
+    private static void AddPlainPage(NoteStore store, Note note, nint doc, NotePage model, int index)
+    {
         double w = model.Width * ToPoints, h = model.Height * ToPoints;
         var page = Pdfium.FPDFPage_New(doc, index, w, h);
         Check(page);

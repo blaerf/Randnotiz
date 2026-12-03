@@ -65,6 +65,25 @@ public static class TestFiles
         static string Stream(string s, string dict) => $"<< {dict} /Length {s.Length} >>\nstream\n{s}\nendstream";
     }
 
+    /// <summary>Eine Seite mit einem Wort als Text.</summary>
+    public static byte[] TextPdf(string word)
+    {
+        var content = $"BT /F1 40 Tf 50 100 Td ({word}) Tj ET";
+        return Encoding.ASCII.GetBytes($"""
+            %PDF-1.7
+            1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+            2 0 obj << /Type /Pages /Count 1 /Kids [3 0 R] >> endobj
+            3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj
+            4 0 obj << /Length {content.Length} >>
+            stream
+            {content}
+            endstream endobj
+            5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
+            trailer << /Size 6 /Root 1 0 R >>
+            %%EOF
+            """);
+    }
+
     /// <summary>Bild mit roter linker und blauer rechter Hälfte.</summary>
     public static byte[] Image(int w, int h, SKEncodedImageFormat format)
     {
