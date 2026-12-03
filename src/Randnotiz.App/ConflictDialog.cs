@@ -17,9 +17,7 @@ public sealed class ConflictDialog : LibraryDialog<ConflictAnswer?>
     public ConflictDialog(RestoreConflict conflict, int number, int count, ConflictAnswer? earlierAnswer)
         : base($"Notiz {number} von {count}: welche Fassung?", 780)
     {
-        AddParagraph(conflict.HasSameContent
-            ? "Diese Notiz gibt es schon. Beide Fassungen haben denselben Inhalt."
-            : "Diese Notiz gibt es schon. Vergleiche Titel und Änderungsdatum.");
+        AddParagraph("Diese Notiz gibt es schon. Vergleiche Titel und Änderungsdatum.");
         AddChoice("KeepChoice", "Aktuelle behalten", "IconNote", conflict.Current, ConflictAnswer.Keep, earlierAnswer);
         AddChoice("ReplaceChoice", "Aus Sicherung ersetzen", "IconCloudDown", conflict.Backup, ConflictAnswer.Replace, earlierAnswer);
         AddButton("CancelButton", "Abbrechen", Cancel);

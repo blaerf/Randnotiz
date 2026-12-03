@@ -31,7 +31,7 @@
             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center"><Button x:Name="RestoreButton" Content="Sicherung wiederherstellen" Click="OnRestore" MinWidth="240" /></WrapPanel>
             <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
               <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="Sicherung wiederherstellen" />
-              <TextBlock Style="{StaticResource SmallText}" TextWrapping="Wrap" Text="Holt Notizen und Ordner aus einer Sicherungsdatei zurück. Bei Notizen, die es schon gibt, wirst du einzeln gefragt." />
+              <TextBlock Style="{StaticResource SmallText}" TextWrapping="Wrap" Text="Holt Notizen und Ordner aus einer Sicherungsdatei zurück. Weicht eine vorhandene Notiz ab, wirst du gefragt." />
             </StackPanel>
           </DockPanel>
         </Border>

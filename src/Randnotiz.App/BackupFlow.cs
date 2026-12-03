@@ -51,8 +51,11 @@ public sealed class BackupFlow(MainWindow window, NoteStore store, FolderStore f
         const string failed = "Nichts wiederhergestellt";
         using var session = await RunAsync("Sicherung wird geprüft …", failed, () => RestoreSession.Open(store, folders, path));
         if (session is null) return;
-        if (await AskVersionsAsync(session.Conflicts) is not { } replaceById) return;
-        if (!await Dialogs.AskAsync("Jetzt wiederherstellen?", Summarize(session, replaceById), "Wiederherstellen")) return;
+        // Bei gleichem Inhalt gibt es nichts zu entscheiden: Die aktuelle Notiz bleibt.
+        var same = session.Conflicts.Where(c => c.HasSameContent).ToList();
+        if (await AskVersionsAsync([.. session.Conflicts.Except(same)]) is not { } replaceById) return;
+        foreach (var conflict in same) replaceById[conflict.Current.Id] = false;
+        if (!await Dialogs.AskAsync("Jetzt wiederherstellen?", Summarize(session, replaceById, same.Count), "Wiederherstellen")) return;
 
         // Unter Windows ließe sich eine Notiz nicht austauschen, solange eine Vorschau daraus liest.
         await browse.Library.StopLoadingAsync();
@@ -68,7 +71,7 @@ public sealed class BackupFlow(MainWindow window, NoteStore store, FolderStore f
             $"Diese Notizen können nicht gesichert werden:\n{string.Join('\n', lines)}\n\nAlle anderen Notizen trotzdem sichern?", "Ohne diese sichern");
     }
 
-    /// <summary>Fragt jede vorhandene Notiz einzeln ab. null heißt: abgebrochen.</summary>
+    /// <summary>Fragt jede dieser Notizen einzeln ab. null heißt: abgebrochen.</summary>
     private async Task<Dictionary<Guid, bool>?> AskVersionsAsync(IReadOnlyList<RestoreConflict> conflicts)
     {
         var answers = new ConflictAnswer?[conflicts.Count];
@@ -83,13 +86,14 @@ public sealed class BackupFlow(MainWindow window, NoteStore store, FolderStore f
         return conflicts.Zip(answers).ToDictionary(x => x.First.Current.Id, x => x.Second == ConflictAnswer.Replace);
     }
 
-    private static string Summarize(RestoreSession session, Dictionary<Guid, bool> replaceById)
+    private static string Summarize(RestoreSession session, Dictionary<Guid, bool> replaceById, int sameCount)
     {
         var replaced = replaceById.Count(x => x.Value);
         return $"Sicherung vom {session.Created.LocalDateTime:dd.MM.yyyy, HH:mm}\n\n"
             + $"Neu dazu: {Notes(session.NewNotes.Count)}\n"
             + $"Aus der Sicherung ersetzt: {Notes(replaced)}\n"
-            + $"Aktuelle Fassung behalten: {Notes(replaceById.Count - replaced)}\n"
+            + $"Aktuelle Fassung behalten: {Notes(replaceById.Count - replaced - sameCount)}\n"
+            + $"Schon gleich: {Notes(sameCount)}\n"
             + $"Neue Ordner: {session.NewFolderCount}\n\n"
             + "Alle anderen Notizen bleiben unverändert.";
     }

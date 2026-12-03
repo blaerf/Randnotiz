@@ -165,18 +165,14 @@ internal static class BackupTests
 
         // Noch einmal: keine zusätzlichen Kopien
         var once = Snapshot(root);
-        var sameContentShown = false;
         running = win.Backup.RestoreFromAsync(backup);
-        for (var i = 0; i < 2; i++)
-        {
-            await WaitFor(() => DialogOf<ConflictDialog>(win) is not null);
-            await Settle();
-            sameContentShown |= ObjectTests.Descendants<TextBlock>(DialogOf<ConflictDialog>(win)!).Any(t => t.Text.Contains("denselben Inhalt"));
-            pen.Tap(Part<RadioButton>(win, "KeepChoice"));
-            pen.Tap(Part<Button>(win, "ConfirmButton"));
-            await Settle();
-        }
-        Check(sameContentShown, "gleicher Inhalt wird angezeigt und trotzdem gefragt");
+        await WaitFor(() => DialogOf<ConflictDialog>(win) is not null);
+        await Settle();
+        Check(Heading(win).StartsWith("Notiz 1 von 1"), "nur die abweichende Notiz wird gefragt, die gleiche übersprungen");
+        pen.Tap(Part<RadioButton>(win, "KeepChoice"));
+        pen.Tap(Part<Button>(win, "ConfirmButton"));
+        await Settle();
+        Check(ObjectTests.Descendants<TextBlock>(DialogOf<MessageDialog>(win)!).Any(t => t.Text.Contains("Schon gleich: 1 Notiz")), "Zusammenfassung nennt die gleiche Notiz");
         await ConfirmRestore(win, pen, running);
         Check(Snapshot(root).SequenceEqual(once), "wiederholte Wiederherstellung legt nichts zusätzlich an");
 
