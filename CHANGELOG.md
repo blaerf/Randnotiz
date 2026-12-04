@@ -2,6 +2,10 @@
 
 Jede Version hat einen Abschnitt. Die Pipeline übernimmt ihn als Text des Releases.
 
+## 0.7.1
+
+- Textmarker gleicher Farbe und Deckkraft werden nicht mehr dunkler, wo sie sich überlappen, auch nicht nach dem Radieren. Das gilt auf dem Blatt, in der Vorschau und im PDF.
+
 ## 0.7.0
 
 - Neue Schreibwerkzeuge: Bleistift, Füller (Schrägfeder) und Textmarker, jeweils mit eigenem Knopf
