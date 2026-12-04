@@ -2,6 +2,16 @@
 
 Jede Version hat einen Abschnitt. Die Pipeline übernimmt ihn als Text des Releases.
 
+## 0.7.0
+
+- Neue Schreibwerkzeuge: Bleistift, Füller (Schrägfeder) und Textmarker, jeweils mit eigenem Knopf
+- Für jedes Werkzeug Farbe, Strichstärke, Deckkraft und Stiftdruck einstellbar; die Werte bleiben je Werkzeug erhalten, auch nach dem Neustart
+- Textmarker liegt immer unter der Schrift
+- Menüs schließen nach einer Auswahl von selbst; die nächste Berührung des Blatts schreibt sofort mit den neuen Werten
+- Ist ein Menü offen, schließt das Antippen des Blatts es, ohne einen Strich zu machen
+- „Exportieren“ und „Ansicht“ stehen jetzt rechts in der Titelzeile
+- Notizen mit den neuen Werkzeugen lassen sich in 0.6.1 nicht mehr öffnen (verständliche Meldung, nichts geht verloren)
+
 ## 0.6.1
 
 - Angetippte Knöpfe, Werkzeuge, Seiten und Notizen bekommen keinen roten Rahmen mehr
