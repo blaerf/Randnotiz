@@ -2,6 +2,16 @@
 
 Jede Version hat einen Abschnitt. Die Pipeline übernimmt ihn als Text des Releases.
 
+## 0.8.0
+
+- Papier für jede Seite: ohne Muster, liniert, kariert oder gepunktet (Knopf „Papier“ oben rechts)
+- Zeilenabstand, Kästchengröße und Punktabstand von 2 bis 20 mm in 0,5-mm-Schritten; Start 8 mm bzw. 5 mm
+- Neue leere Seiten übernehmen Muster und Abstand der angezeigten Seite
+- Das Muster liegt unter Schrift, Bildern und PDF-Seiten; importierte Notizseiten haben kein Muster
+- PDF-Export wahlweise mit oder ohne Papiermuster, auch aus der Übersicht
+- Die Einstellungen zeigen die Version der laufenden App
+- Notizen und Sicherungen mit Papiermuster lassen sich in 0.7.1 nicht öffnen (verständliche Meldung, nichts geht verloren)
+
 ## 0.7.1
 
 - Textmarker gleicher Farbe und Deckkraft werden nicht mehr dunkler, wo sie sich überlappen, auch nicht nach dem Radieren. Das gilt auf dem Blatt, in der Vorschau und im PDF.
