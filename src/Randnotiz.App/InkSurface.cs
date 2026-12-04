@@ -21,10 +21,13 @@ public sealed class InkSurface : Border
     /// <summary>Bei diesem Druck ist der Strich genau so breit wie eingestellt.</summary>
     private const float NormalPressure = 0.5f;
 
-    /// <summary>Zeichnet die laufende Stiftlinie, aber nie für Finger oder Radierer.</summary>
+    /// <summary>Zeichnet die laufende Stiftlinie, aber nie für Finger oder Radierer.
+    /// Den Druck rechnet er wie die Schreibfläche auf das Werkzeug um, nur für die eigene Anzeige.</summary>
     private sealed class PenRenderer : DynamicRenderer
     {
         public volatile bool Suspended;
+        public volatile int Kind; // InkKind; volatile geht nur mit int
+        public volatile bool UsePressure = true;
         private volatile int[] _touchTablets = [];
         private bool _active; // nur im Stift-Thread
 
@@ -34,15 +37,29 @@ public sealed class InkSurface : Border
         protected override void OnStylusDown(RawStylusInput raw)
         {
             _active = !Suspended && !_touchTablets.Contains(raw.TabletDeviceId);
-            if (_active) base.OnStylusDown(raw);
+            if (_active) WithToolPressure(raw, base.OnStylusDown);
         }
 
-        protected override void OnStylusMove(RawStylusInput raw) { if (_active) base.OnStylusMove(raw); }
+        protected override void OnStylusMove(RawStylusInput raw) { if (_active) WithToolPressure(raw, base.OnStylusMove); }
 
         protected override void OnStylusUp(RawStylusInput raw)
         {
-            if (_active) base.OnStylusUp(raw);
+            if (_active) WithToolPressure(raw, base.OnStylusUp);
             _active = false;
+        }
+
+        /// <summary>Die Anwendung bekommt danach wieder die echten Punkte; umgerechnet wird dort nur einmal.</summary>
+        private void WithToolPressure(RawStylusInput raw, Action<RawStylusInput> draw)
+        {
+            var kind = (InkKind)Kind;
+            if (kind == InkKind.Pen || !UsePressure) { draw(raw); return; }
+            var original = raw.GetStylusPoints();
+            var mapped = original.Clone();
+            for (var i = 0; i < mapped.Count; i++)
+                mapped[i] = mapped[i] with { PressureFactor = InkTools.EffectivePressure(kind, mapped[i].PressureFactor) };
+            raw.SetStylusPoints(mapped);
+            draw(raw);
+            raw.SetStylusPoints(original);
         }
     }
 
@@ -61,8 +78,13 @@ public sealed class InkSurface : Border
     private uint _argb = 0xFF000000;
     private float _strokeWidth = 2;
     private bool _usePressure = true;
+    private InkKind _kind = InkKind.Pen;
+    private bool _menuOpen;
 
     public event Action? GestureStarted, GestureEnded;
+
+    /// <summary>Ein Menü ist offen und soll schließen. Die Berührung, die das auslöst, schreibt nicht.</summary>
+    public event Action? DismissRequested;
     public event Action<Vector>? PanRequested;
 
     /// <summary>Ein anderes oder kein Objekt ist gewählt, oder die Seite hat sich geändert.</summary>
@@ -120,19 +142,33 @@ public sealed class InkSurface : Border
             FinishInput();
             _tool = value;
             _objects.SetActive(value == InkTool.Objects);
-            _pen.Suspended = value != InkTool.Pen;
+            _pen.Suspended = value != InkTool.Pen || _menuOpen;
             Cursor = value switch { InkTool.Eraser => Cursors.Cross, InkTool.Hand => Cursors.Hand, InkTool.Objects => Cursors.Arrow, _ => Cursors.Pen };
         }
     }
 
-    public uint Argb { get => _argb; set { _argb = value; UpdateAttributes(); } }
-    public float StrokeWidth { get => _strokeWidth; set { _strokeWidth = value; UpdateAttributes(); } }
+    public InkKind Kind => _kind;
+    public uint Argb => _argb;
+    public float StrokeWidth => _strokeWidth;
 
     /// <summary>false: Der Strich bleibt gleich breit, egal wie fest der Stift drückt.</summary>
-    public bool UsePressure
+    public bool UsePressure => _usePressure;
+
+    /// <summary>Stellt das Schreibwerkzeug ein. Nur neue Striche bekommen diese Werte; vorhandene bleiben, wie sie sind.</summary>
+    public void SetPen(InkKind kind, uint argb, float width, bool usePressure)
     {
-        get => _usePressure;
-        set { FinishInput(); _usePressure = value; UpdateAttributes(); }
+        FinishInput();
+        (_kind, _argb, _strokeWidth, _usePressure) = (kind, argb, width, usePressure);
+        _pen.Kind = (int)kind;
+        _pen.UsePressure = usePressure;
+        UpdateAttributes();
+    }
+
+    /// <summary>Solange ein Menü offen ist, zeichnet der Stift nichts; die erste Berührung schließt nur das Menü.</summary>
+    public bool MenuOpen
+    {
+        get => _menuOpen;
+        set { _menuOpen = value; _pen.Suspended = _tool != InkTool.Pen || value; }
     }
 
     public static Color ToColor(uint c) => Color.FromArgb((byte)(c >> 24), (byte)(c >> 16), (byte)(c >> 8), (byte)c);
@@ -148,11 +184,12 @@ public sealed class InkSurface : Border
             _presenter.Strokes.Remove(_shown[gone]);
             _shown.Remove(gone);
         }
-        for (var i = 0; i < _page.Strokes.Length; i++)
+        var ordered = InkTools.DrawingOrder(_page.Strokes).ToList();
+        for (var i = 0; i < ordered.Count; i++)
         {
-            var model = _page.Strokes[i];
+            var model = ordered[i];
             if (_shown.ContainsKey(model)) continue;
-            var stroke = new Stroke(new StylusPointCollection(model.Points.Select(p => new StylusPoint(p.X, p.Y, p.Pressure))), Attributes(model.Argb, model.Width));
+            var stroke = new Stroke(new StylusPointCollection(model.Points.Select(p => new StylusPoint(p.X, p.Y, p.Pressure))), Attributes(model.Kind, model.Argb, model.Width));
             _shown[model] = stroke;
             _presenter.Strokes.Insert(Math.Min(i, _presenter.Strokes.Count), stroke);
         }
@@ -181,6 +218,12 @@ public sealed class InkSurface : Border
     {
         if (_page is null || Editor is null) return;
         FinishInput();
+        if (_menuOpen)
+        {
+            // Nur schließen: kein Strich, kein Radieren, kein Verschieben bis zum Abheben.
+            DismissRequested?.Invoke();
+            return;
+        }
         GestureStarted?.Invoke();
         _gesture = tool;
         _lastPan = viewport;
@@ -195,6 +238,7 @@ public sealed class InkSurface : Border
 
     public void Continue(IEnumerable<InkPoint> points, Point viewport)
     {
+        if (_gesture is null) return; // auch nach einer Berührung, die nur ein Menü geschlossen hat
         if (_gesture == InkTool.Hand)
         {
             PanRequested?.Invoke(viewport - _lastPan);
@@ -208,7 +252,7 @@ public sealed class InkSurface : Border
         }
         foreach (var point in points)
         {
-            var p = _usePressure ? point : point with { Pressure = NormalPressure };
+            var p = point with { Pressure = _usePressure ? InkTools.EffectivePressure(_kind, point.Pressure) : NormalPressure };
             if (_gesture == InkTool.Eraser) Editor!.Erase(_points.Count > 0 ? _points[^1] : p, p, EraserRadius);
             _points.Add(p);
             if (_gesture == InkTool.Pen && _mouseStroke is not null) _mouseStroke.StylusPoints.Add(new StylusPoint(p.X, p.Y, p.Pressure));
@@ -221,7 +265,7 @@ public sealed class InkSurface : Border
         _gesture = null;
         if (_mouseStroke is not null) _presenter.Strokes.Remove(_mouseStroke);
         _mouseStroke = null;
-        if (gesture == InkTool.Pen && _points.Count > 0) Editor!.AddStroke(_page!, InkStroke.Create(_argb, _strokeWidth, _points));
+        if (gesture == InkTool.Pen && _points.Count > 0) Editor!.AddStroke(_page!, InkStroke.Create(_argb, _strokeWidth, _points, _kind));
         if (gesture == InkTool.Eraser) Editor!.EndErase();
         if (gesture == InkTool.Objects) _objects.Release();
         _points.Clear();
@@ -243,7 +287,7 @@ public sealed class InkSurface : Border
     private void UpdateSuspension(StylusEventArgs e)
     {
         // Das umgedrehte Stiftende ist schon im Schweben erkennbar, also vor dem Aufsetzen.
-        if (IsPen(e.StylusDevice)) _pen.Suspended = _tool != InkTool.Pen || e.Inverted;
+        if (IsPen(e.StylusDevice)) _pen.Suspended = _tool != InkTool.Pen || e.Inverted || _menuOpen;
     }
 
     protected override void OnStylusInRange(StylusEventArgs e) { base.OnStylusInRange(e); _pen.RefreshTablets(); UpdateSuspension(e); }
@@ -297,9 +341,9 @@ public sealed class InkSurface : Border
         CaptureMouse();
         var p = e.GetPosition(this);
         Begin(_tool, [FromMouse(p)], e.GetPosition(ViewportElement));
-        if (_tool == InkTool.Pen)
+        if (_tool == InkTool.Pen && _gesture == InkTool.Pen)
         {
-            _mouseStroke = new Stroke(new StylusPointCollection([new StylusPoint(p.X, p.Y, 0.5f)]), Attributes(_argb, _strokeWidth));
+            _mouseStroke = new Stroke(new StylusPointCollection([new StylusPoint(p.X, p.Y, 0.5f)]), Attributes(_kind, _argb, _strokeWidth));
             _presenter.Strokes.Add(_mouseStroke);
         }
         e.Handled = true;
@@ -328,13 +372,26 @@ public sealed class InkSurface : Border
 
     private void UpdateAttributes()
     {
-        var attributes = Attributes(_argb, _strokeWidth);
+        var attributes = Attributes(_kind, _argb, _strokeWidth);
         attributes.IgnorePressure = !_usePressure;
         _pen.DrawingAttributes = attributes;
     }
 
-    private static DrawingAttributes Attributes(uint argb, float width) => new()
+    /// <summary>Spitze aus InkTools.Tip, damit Bildschirm und Export dieselbe Form haben.</summary>
+    private static DrawingAttributes Attributes(InkKind kind, uint argb, float width)
     {
-        Color = ToColor(argb), Width = width, Height = width, FitToCurve = false, IgnorePressure = false, StylusTip = StylusTip.Ellipse,
-    };
+        var tip = InkTools.Tip(kind, width);
+        var attributes = new DrawingAttributes
+        {
+            Color = ToColor(argb), Width = tip.Width, Height = tip.Height, FitToCurve = false, IgnorePressure = false,
+            StylusTip = tip.Round ? StylusTip.Ellipse : StylusTip.Rectangle,
+        };
+        if (tip.Angle != 0)
+        {
+            var rotation = Matrix.Identity;
+            rotation.Rotate(tip.Angle);
+            attributes.StylusTipTransform = rotation;
+        }
+        return attributes;
+    }
 }

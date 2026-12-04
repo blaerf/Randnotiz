@@ -34,6 +34,14 @@ public static class Program
         app.Startup += async (_, _) =>
         {
             app.DispatcherUnhandledException += (_, a) => { a.Handled = true; _unhandled.Add(a.Exception); };
+            if (args.Length > 1 && args[1] == "werkzeuge")
+            {
+                // Schneller Lauf nur für die Schreibwerkzeuge
+                try { await ToolTests.Run(_out); Check(_unhandled.Count == 0, "kein unbehandelter Fehler: " + string.Join(" | ", _unhandled.Select(x => x.Message))); code = 0; Console.WriteLine("SELFTEST OK"); }
+                catch (Exception e) { Console.WriteLine("SELFTEST FEHLER\n" + e + "\nUnbehandelt: " + string.Join("\n", _unhandled)); }
+                app.Shutdown();
+                return;
+            }
             if (args.Length > 1 && args[1] == "rahmen")
             {
                 // Schneller Lauf nur für die Rahmen-Prüfung
@@ -42,7 +50,7 @@ public static class Program
                 app.Shutdown();
                 return;
             }
-            try { await Run(); await CloseTests.Run(_out); await PenToolbarTests.Run(_out); await ObjectTests.Run(_out); await FolderTests.Run(_out); await BackupTests.Run(_out); await ExportTests.Run(_out); await FocusFrameTests.Run(_out); Check(_unhandled.Count == 0, "kein unbehandelter Fehler: " + string.Join(" | ", _unhandled.Select(x => x.Message))); code = 0; Console.WriteLine("SELFTEST OK"); }
+            try { await Run(); await CloseTests.Run(_out); await PenToolbarTests.Run(_out); await ObjectTests.Run(_out); await FolderTests.Run(_out); await BackupTests.Run(_out); await ExportTests.Run(_out); await FocusFrameTests.Run(_out); await ToolTests.Run(_out); Check(_unhandled.Count == 0, "kein unbehandelter Fehler: " + string.Join(" | ", _unhandled.Select(x => x.Message))); code = 0; Console.WriteLine("SELFTEST OK"); }
             catch (Exception e) { Console.WriteLine("SELFTEST FEHLER\n" + e + "\nUnbehandelt: " + string.Join("\n", _unhandled)); }
             app.Shutdown();
         };
@@ -179,8 +187,10 @@ public static class Program
         Find<CheckBox>(ed, "PressureSwitch").IsChecked = false;
 
         var surface = Find<InkSurface>(ed, "Surface");
+        var count = Page(ed).Strokes.Length;
         Wave(surface, 600);
-        Check(!menu.IsOpen, "Schreiben schließt das Menü");
+        Check(!menu.IsOpen && Page(ed).Strokes.Length == count, "Antippen des Blatts schließt das Menü, ohne zu schreiben");
+        Wave(surface, 600);
         var stroke = Page(ed).Strokes[^1];
         Check(stroke.Argb == 0xFF0B47D9 && Math.Abs(stroke.Width - 2.5 / 25.4 * 96) < 0.01, "Farbe und Strichstärke übernommen");
         Check(stroke.Points.All(p => p.Pressure == 0.5f), "ohne Stiftdruck bleibt die Breite gleich");

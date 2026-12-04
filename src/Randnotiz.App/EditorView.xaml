@@ -4,15 +4,24 @@
       <StackPanel>
         <DockPanel>
           <Button DockPanel.Dock="Left" x:Name="BackButton" Style="{StaticResource Flat}" Tag="{StaticResource IconBack}" Click="OnBack" AutomationProperties.Name="Zurück zur Übersicht" />
+          <!-- Rechts in der Titelzeile, damit die Werkzeugleiste auch bei 1440 px (Surface Pro 9, 200 %) in eine Zeile passt -->
+          <Button DockPanel.Dock="Right" x:Name="MoreButton" Style="{StaticResource Flat}" Tag="{StaticResource IconMore}" Click="OnMoreMenu" AutomationProperties.Name="Ansicht" />
+          <Button DockPanel.Dock="Right" x:Name="ExportButton" Style="{StaticResource Flat}" Tag="{StaticResource IconExport}" Content="Exportieren" ToolTip="Als PDF exportieren" Click="OnExport" />
           <TextBlock DockPanel.Dock="Right" x:Name="Status" Style="{StaticResource SmallText}" VerticalAlignment="Center" TextAlignment="Right" Margin="12,0" MinWidth="130" />
           <TextBox x:Name="TitleBox" FontSize="21" FontWeight="SemiBold" MinHeight="56" MinWidth="120" Padding="8,0" VerticalContentAlignment="Center" Background="Transparent" BorderThickness="0" MaxLength="200" LostKeyboardFocus="OnTitleDone" KeyDown="OnTitleKey" AutomationProperties.Name="Titel" />
         </DockPanel>
         <WrapPanel HorizontalAlignment="Right">
-          <RadioButton x:Name="PenTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconPen}" IsChecked="True" Checked="OnTool" PreviewMouseLeftButtonDown="OnPenPress" Click="OnPenClick" ToolTip="Noch einmal tippen: Stift einstellen" AutomationProperties.Name="Stift">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="Stift" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="4,0,-6,0" /></StackPanel>
+          <RadioButton x:Name="PenTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconPen}" Checked="OnTool" PreviewMouseLeftButtonDown="OnWritingToolPress" Click="OnWritingToolClick" ToolTip="Noch einmal tippen: Stift einstellen" AutomationProperties.Name="Stift">
+            <StackPanel Orientation="Horizontal"><TextBlock Text="Stift" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="2,0,-8,0" /></StackPanel>
           </RadioButton>
-          <RadioButton Style="{StaticResource Choice}" Tag="{StaticResource IconMarker}" IsEnabled="False" AutomationProperties.Name="Marker, kommt später">
-            <StackPanel><TextBlock Text="Marker" /><TextBlock Style="{StaticResource SoonText}" FontSize="12" /></StackPanel>
+          <RadioButton x:Name="PencilTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconPencil}" Checked="OnTool" PreviewMouseLeftButtonDown="OnWritingToolPress" Click="OnWritingToolClick" ToolTip="Noch einmal tippen: Bleistift einstellen" AutomationProperties.Name="Bleistift">
+            <StackPanel Orientation="Horizontal"><TextBlock Text="Bleistift" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="2,0,-8,0" /></StackPanel>
+          </RadioButton>
+          <RadioButton x:Name="FountainTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconFountain}" Checked="OnTool" PreviewMouseLeftButtonDown="OnWritingToolPress" Click="OnWritingToolClick" ToolTip="Noch einmal tippen: Füller einstellen" AutomationProperties.Name="Füller">
+            <StackPanel Orientation="Horizontal"><TextBlock Text="Füller" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="2,0,-8,0" /></StackPanel>
+          </RadioButton>
+          <RadioButton x:Name="HighlighterTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconMarker}" Checked="OnTool" PreviewMouseLeftButtonDown="OnWritingToolPress" Click="OnWritingToolClick" ToolTip="Noch einmal tippen: Textmarker einstellen" AutomationProperties.Name="Textmarker">
+            <StackPanel Orientation="Horizontal"><TextBlock Text="Textmarker" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="2,0,-8,0" /></StackPanel>
           </RadioButton>
           <RadioButton x:Name="EraserTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconEraser}" Content="Radierer" Checked="OnTool" />
           <RadioButton x:Name="HandTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconMove}" Content="Blatt bewegen" Checked="OnTool" />
@@ -22,8 +31,6 @@
           <Button x:Name="InsertButton" Style="{StaticResource Flat}" Tag="{StaticResource IconInsert}" Click="OnInsertMenu" AutomationProperties.Name="Einfügen">
             <StackPanel Orientation="Horizontal"><TextBlock Text="Einfügen" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="4,0,-6,0" /></StackPanel>
           </Button>
-          <Button x:Name="ExportButton" Style="{StaticResource Flat}" Tag="{StaticResource IconExport}" Content="Exportieren" ToolTip="Als PDF exportieren" Click="OnExport" />
-          <Button x:Name="MoreButton" Style="{StaticResource Flat}" Tag="{StaticResource IconMore}" Click="OnMoreMenu" AutomationProperties.Name="Ansicht" />
         </WrapPanel>
       </StackPanel>
     </Border>
@@ -71,24 +78,30 @@
         </Border>
       </ScrollViewer>
 
+      <!-- Ein Menü für alle Schreibwerkzeuge; es zeigt die Werte des gewählten -->
       <Popup x:Name="PenMenu" PlacementTarget="{Binding ElementName=PenTool}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
-        <Border Style="{StaticResource PopupCard}" Padding="22,16" Width="360">
+        <Border Style="{StaticResource PopupCard}" Padding="22,16" Width="380">
           <StackPanel>
-            <TextBlock Text="Stift einstellen" FontSize="20" FontWeight="SemiBold" />
+            <TextBlock x:Name="PenMenuTitle" Text="Stift einstellen" FontSize="20" FontWeight="SemiBold" />
             <TextBlock Text="Farbe" Margin="0,14,0,4" />
             <WrapPanel x:Name="Swatches" Margin="-6,0" />
             <Border Height="1" Background="{StaticResource Line}" Margin="0,12" />
             <TextBlock Text="Strichstärke" FontWeight="SemiBold" />
             <DockPanel>
-              <TextBlock DockPanel.Dock="Right" x:Name="WidthText" Width="76" TextAlignment="Right" VerticalAlignment="Center" FontSize="17" />
+              <TextBlock DockPanel.Dock="Right" x:Name="WidthText" Width="84" TextAlignment="Right" VerticalAlignment="Center" FontSize="17" />
               <Slider x:Name="WidthSlider" Minimum="0.2" Maximum="5" Value="0.5" TickFrequency="0.1" IsSnapToTickEnabled="True" SmallChange="0.1" LargeChange="0.5" ValueChanged="OnWidth" AutomationProperties.Name="Strichstärke in Millimetern" />
+            </DockPanel>
+            <TextBlock Text="Deckkraft" FontWeight="SemiBold" Margin="0,8,0,0" />
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Right" x:Name="OpacityText" Width="84" TextAlignment="Right" VerticalAlignment="Center" FontSize="17" />
+              <Slider x:Name="OpacitySlider" Minimum="10" Maximum="100" Value="100" TickFrequency="5" IsSnapToTickEnabled="True" SmallChange="5" LargeChange="10" ValueChanged="OnOpacity" AutomationProperties.Name="Deckkraft in Prozent" />
             </DockPanel>
             <Border Height="1" Background="{StaticResource Line}" Margin="0,8,0,8" />
             <DockPanel>
-              <CheckBox DockPanel.Dock="Right" x:Name="PressureSwitch" Style="{StaticResource Switch}" IsChecked="True" Checked="OnPressure" Unchecked="OnPressure" AutomationProperties.Name="Stiftdruck" />
+              <CheckBox DockPanel.Dock="Right" x:Name="PressureSwitch" Style="{StaticResource Switch}" IsChecked="True" Checked="OnPressure" Unchecked="OnPressure" Click="OnPressureClick" AutomationProperties.Name="Stiftdruck" />
               <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="Stiftdruck" FontWeight="SemiBold" />
-                <TextBlock Style="{StaticResource SmallText}" FontSize="15" Text="Linienstärke an den Druck anpassen" TextWrapping="Wrap" />
+                <TextBlock x:Name="PressureHint" Style="{StaticResource SmallText}" FontSize="15" Text="Linienstärke an den Druck anpassen" TextWrapping="Wrap" />
               </StackPanel>
             </DockPanel>
           </StackPanel>

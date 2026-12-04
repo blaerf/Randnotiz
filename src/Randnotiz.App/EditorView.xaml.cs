@@ -29,12 +29,19 @@ public partial class EditorView : UserControl
     private readonly DispatcherTimer _saveTimer, _renderTimer;
     private readonly PagePreviews _previews;
     private readonly Dictionary<Popup, DateTime> _menuClosed = [];
+    private readonly ToolSettings _tools;
+    /// <summary>Werkzeug, das beim Aufsetzen des Stifts auf seinen Knopf schon gewählt war.</summary>
+    private RadioButton? _chosenAtPress;
+    /// <summary>Das Menü zeigt gerade die Werte eines anderen Werkzeugs an; das ist keine Bedienung.</summary>
+    private bool _showingTool;
+    /// <summary>Wir schließen selbst; das ist kein Tipp, der ein Menü zugemacht hat.</summary>
+    private bool _closingMenus;
     private int _page, _renderVersion;
     private double _zoom = 1;
     private Fit _fit = Fit.Page;
     /// <summary>Seite und Maßstab, für die der Hintergrund schon gezeichnet ist.</summary>
     private (NotePage Page, double Scale)? _drawnBackground;
-    private bool _closed, _saveFailed, _penWasChosen, _updatingPageList;
+    private bool _closed, _saveFailed, _updatingPageList;
 
     public event Action? BackRequested, ImportRequested, PlaceRequested, ExportRequested;
     public Note Note => _editor.Note;
@@ -42,9 +49,10 @@ public partial class EditorView : UserControl
     public bool IsClosed => _closed;
     public bool BackgroundReady { get; private set; }
 
-    public EditorView(NoteStore store, Note note)
+    public EditorView(NoteStore store, Note note, ToolSettings tools)
     {
         InitializeComponent();
+        _tools = tools;
         _editor = new NoteEditor(note);
         _saver = new AutoSaver(store, _editor);
         _renderer = new BackgroundRenderer(store);
@@ -71,6 +79,7 @@ public partial class EditorView : UserControl
         };
         Surface.Editor = _editor;
         Surface.GestureStarted += CloseMenus;
+        Surface.DismissRequested += CloseMenus;
         Surface.SelectedObjectChanged += ShowObjectHint;
         Surface.GestureEnded += () => UndoButton.IsEnabled = _editor.CanUndo;
         Surface.PanRequested += d =>
@@ -82,8 +91,8 @@ public partial class EditorView : UserControl
 
         TitleBox.Text = note.Title;
         CreateSwatches();
-        ApplyWidth();
         RememberMenuClosing();
+        ToolButton(_tools.Current).IsChecked = true; // wählt über OnTool auch die gemerkten Einstellungen
         ListPages();
         Loaded += (_, _) => ApplyFit();
         Unloaded += (_, _) => Close();
@@ -303,37 +312,87 @@ public partial class EditorView : UserControl
 
     // --- Bedienung ---
 
+    private RadioButton ToolButton(InkKind kind) => kind switch
+    {
+        InkKind.Pencil => PencilTool,
+        InkKind.Fountain => FountainTool,
+        InkKind.Highlighter => HighlighterTool,
+        _ => PenTool,
+    };
+
+    private InkKind? CheckedWritingTool()
+        => Enum.GetValues<InkKind>().Select(k => (InkKind?)k).FirstOrDefault(k => ToolButton(k!.Value).IsChecked == true);
+
+    private static string ToolName(InkKind kind) => kind switch
+    {
+        InkKind.Pencil => "Bleistift",
+        InkKind.Fountain => "Füller",
+        InkKind.Highlighter => "Textmarker",
+        _ => "Stift",
+    };
+
     private void CreateSwatches()
     {
         foreach (var (argb, name) in Colors)
         {
             var swatch = new RadioButton
             {
-                GroupName = "Color", Style = (Style)FindResource("Swatch"), ToolTip = name,
+                GroupName = "Color", Style = (Style)FindResource("Swatch"), ToolTip = name, Tag = argb & 0xFFFFFF,
                 Background = new SolidColorBrush(InkSurface.ToColor(argb)),
             };
             AutomationProperties.SetName(swatch, name);
-            swatch.Checked += (_, _) => Surface.Argb = argb;
+            swatch.Checked += (_, _) => ChangeSetting(s => s with { Rgb = argb & 0xFFFFFF });
+            // Eine Farbe ist eine fertige Auswahl, auch wenn es die schon gewählte war.
+            swatch.Click += (_, _) => CloseMenus();
             Swatches.Children.Add(swatch);
         }
-        ((RadioButton)Swatches.Children[0]).IsChecked = true;
     }
 
-    private void ApplyWidth()
+    /// <summary>Gibt das Werkzeug an die Schreibfläche und zeigt seine Werte im Menü.</summary>
+    private void ShowTool(InkKind kind)
     {
-        Surface.StrokeWidth = (float)(WidthSlider.Value * UnitsPerMillimeter);
-        WidthText.Text = WidthSlider.Value.ToString("0.0", German) + " mm";
+        var setting = _tools[kind];
+        var range = ToolSettings.Ranges[kind];
+        Surface.SetPen(kind, setting.Argb, (float)(setting.WidthMm * UnitsPerMillimeter), setting.Pressure);
+        _showingTool = true;
+        try
+        {
+            PenMenuTitle.Text = ToolName(kind) + " einstellen";
+            PenMenu.PlacementTarget = ToolButton(kind);
+            foreach (RadioButton swatch in Swatches.Children) swatch.IsChecked = (uint)swatch.Tag == setting.Rgb;
+            WidthSlider.Minimum = range.MinWidthMm;
+            WidthSlider.Maximum = range.MaxWidthMm;
+            WidthSlider.Value = setting.WidthMm;
+            OpacitySlider.Value = setting.Opacity;
+            PressureSwitch.IsChecked = setting.Pressure;
+            ShowValues(setting);
+        }
+        finally { _showingTool = false; }
     }
 
-    private void OnWidth(object s, RoutedPropertyChangedEventArgs<double> e)
+    private void ShowValues(ToolSetting setting)
     {
-        if (WidthText is not null && Surface is not null) ApplyWidth(); // nicht während InitializeComponent
+        WidthText.Text = setting.WidthMm.ToString("0.0", German) + " mm";
+        OpacityText.Text = setting.Opacity + " %";
     }
 
-    private void OnPressure(object s, RoutedEventArgs e)
+    /// <summary>Ändert eine Einstellung des gewählten Werkzeugs. Bereits geschriebene Striche bleiben, wie sie sind.</summary>
+    private void ChangeSetting(Func<ToolSetting, ToolSetting> change)
     {
-        if (Surface is not null) Surface.UsePressure = PressureSwitch.IsChecked == true;
+        if (_showingTool || Surface is null || CheckedWritingTool() is not { } kind) return;
+        _tools.Set(kind, change(_tools[kind]));
+        var setting = _tools[kind];
+        Surface.SetPen(kind, setting.Argb, (float)(setting.WidthMm * UnitsPerMillimeter), setting.Pressure);
+        ShowValues(setting);
     }
+
+    // Regler lassen das Menü offen: Man stellt oft Stärke und Deckkraft nacheinander ein.
+    private void OnWidth(object s, RoutedPropertyChangedEventArgs<double> e) => ChangeSetting(t => t with { WidthMm = Math.Round(e.NewValue, 1) });
+    private void OnOpacity(object s, RoutedPropertyChangedEventArgs<double> e) => ChangeSetting(t => t with { Opacity = (int)Math.Round(e.NewValue) });
+    private void OnPressure(object s, RoutedEventArgs e) => ChangeSetting(t => t with { Pressure = PressureSwitch.IsChecked == true });
+
+    /// <summary>Stiftdruck an oder aus ist eine fertige Auswahl.</summary>
+    private void OnPressureClick(object s, RoutedEventArgs e) => CloseMenus();
 
     // --- Menüs ---
 
@@ -344,12 +403,20 @@ public partial class EditorView : UserControl
     {
         var isOpen = DependencyPropertyDescriptor.FromProperty(Popup.IsOpenProperty, typeof(Popup));
         foreach (var menu in Menus)
-            isOpen.AddValueChanged(menu, (_, _) => { if (!menu.IsOpen) _menuClosed[menu] = DateTime.UtcNow; });
+            isOpen.AddValueChanged(menu, (_, _) =>
+            {
+                if (!menu.IsOpen && !_closingMenus) _menuClosed[menu] = DateTime.UtcNow;
+                // Auch wenn das Menü sich selbst schließt, etwa nach einem Tipp daneben.
+                Surface.MenuOpen = Menus.Any(m => m.IsOpen);
+            });
     }
 
     private void CloseMenus()
     {
-        foreach (var menu in Menus) menu.IsOpen = false;
+        _closingMenus = true;
+        try { foreach (var menu in Menus) menu.IsOpen = false; }
+        finally { _closingMenus = false; }
+        Surface.MenuOpen = false;
     }
 
     /// <summary>Öffnet ein Menü. Hat derselbe Tipp es gerade geschlossen, bleibt es zu.</summary>
@@ -359,23 +426,35 @@ public partial class EditorView : UserControl
         var open = !menu.IsOpen && !justClosed;
         CloseMenus();
         menu.IsOpen = open;
+        Surface.MenuOpen = open;
     }
 
     private void OnInsertMenu(object s, RoutedEventArgs e) => ToggleMenu(InsertMenu);
     private void OnMoreMenu(object s, RoutedEventArgs e) => ToggleMenu(MoreMenu);
 
-    // Der erste Tipp wählt den Stift, der zweite öffnet seine Einstellungen.
-    private void OnPenPress(object s, MouseButtonEventArgs e) => _penWasChosen = PenTool.IsChecked == true;
-
-    private void OnPenClick(object s, RoutedEventArgs e)
+    // Der erste Tipp wählt ein Schreibwerkzeug, der zweite öffnet seine Einstellungen.
+    private void OnWritingToolPress(object s, MouseButtonEventArgs e)
     {
-        if (_penWasChosen) ToggleMenu(PenMenu);
-        _penWasChosen = true;
+        var button = (RadioButton)s;
+        _chosenAtPress = button.IsChecked == true ? button : null;
+    }
+
+    private void OnWritingToolClick(object s, RoutedEventArgs e)
+    {
+        var button = (RadioButton)s;
+        if (_chosenAtPress == button) ToggleMenu(PenMenu);
+        _chosenAtPress = button; // ein Klick ohne Aufsetzen (Tastatur) öffnet beim nächsten Mal
     }
 
     private void OnTool(object s, RoutedEventArgs e)
     {
-        if (Surface is null) return; // während InitializeComponent
+        if (Surface is null || PenMenu is null) return; // während InitializeComponent
+        var writing = CheckedWritingTool();
+        if (writing is { } kind)
+        {
+            _tools.Choose(kind);
+            ShowTool(kind);
+        }
         Surface.Tool = EraserTool.IsChecked == true ? InkTool.Eraser
             : HandTool.IsChecked == true ? InkTool.Hand
             : ObjectTool.IsChecked == true ? InkTool.Objects
@@ -460,9 +539,10 @@ public partial class EditorView : UserControl
         InsertAfterCurrent([new NotePage()]);
     }
 
-    private void OnZoomIn(object s, RoutedEventArgs e) { _fit = Fit.Free; SetZoom(_zoom * 1.25); }
-    private void OnZoomOut(object s, RoutedEventArgs e) { _fit = Fit.Free; SetZoom(_zoom / 1.25); }
-    private void OnFitPage(object s, RoutedEventArgs e) { _fit = Fit.Page; ApplyFit(); }
-    private void OnFitWidth(object s, RoutedEventArgs e) { _fit = Fit.Width; ApplyFit(); }
+    // Jeder Eintrag im Ansichtsmenü ist eine fertige Auswahl und schließt das Menü.
+    private void OnZoomIn(object s, RoutedEventArgs e) { CloseMenus(); _fit = Fit.Free; SetZoom(_zoom * 1.25); }
+    private void OnZoomOut(object s, RoutedEventArgs e) { CloseMenus(); _fit = Fit.Free; SetZoom(_zoom / 1.25); }
+    private void OnFitPage(object s, RoutedEventArgs e) { CloseMenus(); _fit = Fit.Page; ApplyFit(); }
+    private void OnFitWidth(object s, RoutedEventArgs e) { CloseMenus(); _fit = Fit.Width; ApplyFit(); }
     private void OnScrollerSize(object s, SizeChangedEventArgs e) => ApplyFit();
 }

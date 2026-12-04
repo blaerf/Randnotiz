@@ -12,6 +12,8 @@ public enum FlushResult { NothingOpen, Saved, Failed }
 public partial class MainWindow : Window
 {
     private readonly NoteStore _store;
+    /// <summary>Gemerkte Werkzeugeinstellungen; liegen neben den Notizen, gehören aber zu diesem Gerät und nicht in die Sicherung.</summary>
+    private readonly ToolSettings _tools;
     private readonly FolderStore _folders;
     private readonly BrowseView _browse;
     private Task<bool> _leaveTask = Task.FromResult(true);
@@ -30,6 +32,7 @@ public partial class MainWindow : Window
         KeyboardFocusFrame.Enable();
         InitializeComponent();
         _store = store;
+        _tools = new ToolSettings(Path.Combine(store.Root, "werkzeuge.json"));
         _folders = new FolderStore(store);
         _browse = new BrowseView(store, _folders);
         _browse.Library.NewRequested += CreateNote;
@@ -208,7 +211,7 @@ public partial class MainWindow : Window
 
     private void ShowEditor(Note note)
     {
-        var editor = new EditorView(_store, note);
+        var editor = new EditorView(_store, note, _tools);
         editor.BackRequested += async () => await CloseEditorAsync();
         editor.ImportRequested += async () => { if (PickImport() is { } file) await ImportIntoOpenAsync(file); };
         editor.PlaceRequested += async () => { if (PickImport() is { } file) await PlaceOnOpenAsync(file); };
