@@ -20,7 +20,7 @@ public static class PageThumbnail
         foreach (var pageObject in page.Objects) DrawObject(canvas, renderer, noteId, pageObject, scale);
 
         canvas.Scale((float)scale);
-        foreach (var stroke in InkTools.DrawingOrder(page.Strokes)) DrawStroke(canvas, stroke);
+        foreach (var layer in InkTools.DrawingLayers(page.Strokes)) DrawLayer(canvas, layer);
         canvas.Flush();
         return new RenderedPage(width, height, bitmap.Bytes);
     }
@@ -42,13 +42,13 @@ public static class PageThumbnail
         DrawImage(canvas, image, target);
     }
 
-    private static void DrawStroke(SKCanvas canvas, InkStroke stroke)
+    private static void DrawLayer(SKCanvas canvas, InkLayer layer)
     {
         using var builder = new SKPathBuilder { FillType = SKPathFillType.Winding };
-        foreach (var polygon in StrokeOutline.Polygons(stroke))
+        foreach (var polygon in layer.Polygons())
             builder.AddPoly([.. polygon.Select(p => new SKPoint((float)p.X, (float)p.Y))], close: true);
         using var path = builder.Detach();
-        using var paint = new SKPaint { Color = new SKColor(stroke.Argb), IsAntialias = true, Style = SKPaintStyle.Fill };
+        using var paint = new SKPaint { Color = new SKColor(layer.Argb), IsAntialias = true, Style = SKPaintStyle.Fill };
         canvas.DrawPath(path, paint);
     }
 }

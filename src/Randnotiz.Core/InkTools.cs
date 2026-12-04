@@ -29,7 +29,24 @@ public static class InkTools
         _ => new(true, width, width, 0),
     };
 
-    /// <summary>Reihenfolge auf dem Blatt: Textmarker unten, sonst wie geschrieben.</summary>
-    public static IEnumerable<InkStroke> DrawingOrder(IEnumerable<InkStroke> strokes)
-        => strokes.OrderBy(s => s.Kind == InkKind.Highlighter ? 0 : 1); // OrderBy ist stabil
+    /// <summary>Was auf dem Blatt nacheinander als je eine Fläche gefüllt wird, von unten nach oben.
+    /// Zuerst die Textmarker: alle gleicher Farbe und Deckkraft zusammen als eine Fläche, damit sie sich nie
+    /// gegenseitig abdunkeln (auch nicht Reste nach dem Radieren). Danach jeder andere Strich einzeln, wie geschrieben.
+    /// Ein einzelner Strich deckt sich selbst nicht doppelt ab, weil er ebenfalls als eine Fläche gefüllt wird.</summary>
+    public static IEnumerable<InkLayer> DrawingLayers(IEnumerable<InkStroke> strokes)
+    {
+        var all = strokes.ToList();
+        foreach (var group in all.Where(IsHighlighter).GroupBy(s => s.Argb)) // GroupBy behält die Reihenfolge des ersten Auftretens
+            yield return new InkLayer(group.Key, [.. group]);
+        foreach (var stroke in all.Where(s => !IsHighlighter(s)))
+            yield return new InkLayer(stroke.Argb, [stroke]);
+    }
+
+    public static bool IsHighlighter(InkStroke stroke) => stroke.Kind == InkKind.Highlighter;
+}
+
+/// <summary>Eine Fläche auf dem Blatt: ein oder mehrere Striche, gefüllt mit einer Farbe (Füllregel „nonzero“).</summary>
+public sealed record InkLayer(uint Argb, IReadOnlyList<InkStroke> Strokes)
+{
+    public IEnumerable<(double X, double Y)[]> Polygons() => Strokes.SelectMany(StrokeOutline.Polygons);
 }

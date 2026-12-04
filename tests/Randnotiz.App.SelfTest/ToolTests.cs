@@ -2,6 +2,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Randnotiz.App;
 using Randnotiz.Core;
 using static Randnotiz.App.SelfTest.Program;
@@ -156,6 +158,63 @@ internal static class ToolTests
         win2.Close();
 
         await ToolbarAfterWriting(Path.Combine(dir, "werkzeuge-stift"));
+        await HighlighterOverlap(Path.Combine(dir, "werkzeuge-textmarker"));
+    }
+
+    /// <summary>Textmarker gleicher Farbe dunkeln sich nie ab: weder gekreuzte Striche noch Reste nach dem Radieren
+    /// (Surface-Befund zu 0.7.0: nach dem Radieren wurde der überlappte Bereich dunkler).</summary>
+    private static async Task HighlighterOverlap(string root)
+    {
+        var (win, editor) = await OpenNewNote(root);
+        var surface = Find<InkSurface>(editor, "Surface");
+        Select(editor, "HighlighterTool");
+        void Draw(params InkPoint[] points)
+        {
+            surface.Begin(InkTool.Pen, [points[0]], default);
+            surface.Continue(points.Skip(1), default);
+            surface.FinishInput();
+        }
+        IEnumerable<InkPoint> Line(float x0, float y0, float x1, float y1)
+            => Enumerable.Range(0, 41).Select(i => new InkPoint(x0 + (x1 - x0) * i / 40, y0 + (y1 - y0) * i / 40, .5f));
+        Draw([.. Line(100, 200, 500, 200)]);
+        Draw([.. Line(300, 100, 300, 300)]);
+        Draw([.. Line(100, 400, 400, 400), .. Line(400, 406, 100, 406)]); // hin und zurück in einem Zug
+        await Settle();
+        Check(Page(editor).Strokes.Length == 3 && Page(editor).Strokes.All(s => s.Kind == InkKind.Highlighter), "drei Textmarker-Striche");
+        Shot(win, "werkzeuge-6-textmarker-gekreuzt");
+        var single = Pixel(surface, 450, 200);
+        Check(single.R > 240 && single.B < 200, "Textmarker ist gelb durchscheinend: " + single);
+        Check(Near(Pixel(surface, 300, 200), single), "gekreuzte Textmarker bleiben gleich hell: " + Pixel(surface, 300, 200));
+        Check(Near(Pixel(surface, 200, 403), single), "Hin und zurück bleibt gleich hell: " + Pixel(surface, 200, 403));
+
+        var count = Page(editor).Strokes.Length;
+        surface.Begin(InkTool.Eraser, [new(330, 350, .5f)], default); // wie das umgedrehte Stiftende
+        surface.Continue([new(330, 460, .5f)], default);
+        surface.FinishInput();
+        await Settle();
+        Check(Page(editor).Strokes.Length >= count + 1, "Radierer teilt den Textmarker");
+        Check(Near(Pixel(surface, 200, 403), single), "nach dem Radieren bleibt die Überlappung gleich hell: " + Pixel(surface, 200, 403));
+        Check(Pixel(surface, 330, 403) is { R: > 250, G: > 250, B: > 250 }, "radierte Stelle ist weiß");
+        Shot(win, "werkzeuge-7-textmarker-radiert");
+        Click(win, "UndoButton");
+        await Settle();
+        Check(Page(editor).Strokes.Length == count && Near(Pixel(surface, 330, 403), single), "Rückgängig stellt den Textmarker her");
+        await win.CloseEditorAsync();
+        win.Close();
+    }
+
+    private static bool Near(Color a, Color b) => Math.Abs(a.R - b.R) <= 3 && Math.Abs(a.G - b.G) <= 3 && Math.Abs(a.B - b.B) <= 3;
+
+    /// <summary>Farbe des Blatts an einer Stelle in Seiteneinheiten, so wie sie im Fenster erscheint (mit Zoom).</summary>
+    private static Color Pixel(InkSurface surface, double x, double y)
+    {
+        var root = (FrameworkElement)VisualTreeHelper.GetChild(Window.GetWindow(surface)!, 0);
+        var at = surface.TransformToAncestor(root).Transform(new Point(x, y));
+        var bmp = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        bmp.Render(root);
+        var pixel = new byte[4];
+        bmp.CopyPixels(new Int32Rect((int)at.X, (int)at.Y, 1, 1), pixel, 4, 0);
+        return Color.FromRgb(pixel[2], pixel[1], pixel[0]);
     }
 
     /// <summary>Mit dem nachgebauten Stift: nach einem Strich mit jedem Werkzeug wirkt der erste Tipp auf die Leiste.</summary>

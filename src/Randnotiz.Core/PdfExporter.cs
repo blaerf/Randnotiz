@@ -150,10 +150,10 @@ public static unsafe class PdfExporter
             }
 
             foreach (var pageObject in model.Objects) objects.Draw(page, pageObject, Map);
-            foreach (var stroke in InkTools.DrawingOrder(model.Strokes))
+            foreach (var layer in InkTools.DrawingLayers(model.Strokes))
             {
                 nint path = 0;
-                foreach (var polygon in StrokeOutline.Polygons(stroke))
+                foreach (var polygon in layer.Polygons())
                 {
                     var (x, y) = Map(polygon[0]);
                     if (path == 0) path = Pdfium.FPDFPageObj_CreateNewPath(x, y);
@@ -167,7 +167,7 @@ public static unsafe class PdfExporter
                 }
                 const int nonZero = 2;
                 Check(Pdfium.FPDFPath_SetDrawMode(path, nonZero, 0));
-                var c = stroke.Argb;
+                var c = layer.Argb;
                 Check(Pdfium.FPDFPageObj_SetFillColor(path, c >> 16 & 255, c >> 8 & 255, c & 255, c >> 24));
                 Pdfium.FPDFPage_InsertObject(page, path);
             }

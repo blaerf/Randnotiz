@@ -8,6 +8,7 @@ namespace Randnotiz.Core.Tests;
 public class ToolTests
 {
     private const uint Yellow40 = 0x66FFDD00; // Textmarker-Startwert: Gelb mit 40 % Deckkraft
+    private const uint Green40 = 0x6600CC66;
 
     private static InkStroke Line(InkKind kind, float x0, float y0, float x1, float y1, float width, uint argb, float pressure = 0.5f)
         => TestFiles.Line(x0, y0, x1, y1, width, argb, pressure) with { Kind = kind };
@@ -156,13 +157,16 @@ public class ToolTests
     }
 
     [Fact]
-    public void Highlighter_is_drawn_below_other_ink_in_writing_order_otherwise()
+    public void Highlighters_of_one_color_share_a_layer_below_the_other_ink()
     {
         var a = TestFiles.Line(0, 0, 1, 1);
         var m1 = Line(InkKind.Highlighter, 0, 0, 1, 1, 10, Yellow40);
         var b = Line(InkKind.Fountain, 0, 0, 1, 1, 3, 0xFF000000);
+        var green = Line(InkKind.Highlighter, 0, 0, 1, 1, 10, Green40);
         var m2 = Line(InkKind.Highlighter, 0, 0, 1, 1, 10, Yellow40);
-        Assert.Equal([m1, m2, a, b], InkTools.DrawingOrder([a, m1, b, m2]));
+        var layers = InkTools.DrawingLayers([a, m1, b, green, m2]).ToList();
+        Assert.Equal([Yellow40, Green40, a.Argb, b.Argb], layers.Select(l => l.Argb));
+        Assert.Equal([[m1, m2], [green], [a], [b]], layers.Select(l => l.Strokes.ToArray()));
     }
 
     // --- Export und Vorschau ---
@@ -185,6 +189,14 @@ public class ToolTests
         editor.AddStroke(page, Line(InkKind.Highlighter, 200, 300, 500, 300, 30, Yellow40));         // über dem Stift, später geschrieben
         editor.AddStroke(page, Line(InkKind.Highlighter, 450, 250, 450, 500, 30, Yellow40));         // kreuzt den vorigen
         editor.AddStroke(page, Line(InkKind.Pencil, 100, 700, 600, 700, 20, 0x80000000));            // halbe Deckkraft
+        editor.AddStroke(page, Line(InkKind.Highlighter, 400, 450, 600, 450, 30, Green40));          // andere Farbe kreuzt Gelb
+        // Hin und zurück in einem Zug, dann quer durchradiert: Die beiden Reste überdecken sich.
+        editor.AddStroke(page, InkStroke.Create(Yellow40, 30,
+            [new(100, 800, .5f), new(250, 800, .5f), new(400, 800, .5f), new(250, 806, .5f), new(100, 810, .5f)], InkKind.Highlighter));
+        editor.BeginErase(page);
+        Assert.True(editor.Erase(new(330, 760, .5f), new(330, 850, .5f), 9));
+        editor.EndErase();
+        Assert.True(page.Strokes.Count(s => s.Points.Any(p => p.Y >= 800)) >= 2);
         t.Store.Save(note);
 
         var file = Path.Combine(t.Dir, "export.pdf");
@@ -213,7 +225,10 @@ public class ToolTests
             ("Textmarker auf Rot", 60, 60, (255, 88, 0)),
             ("Textmarker auf Weiß", 300, 60, (255, 241, 153)),
             ("Stift bleibt über dem später geschriebenen Textmarker", 300, 300, (0, 0, 0)),
-            ("zwei Textmarker übereinander werden dunkler", 450, 300, (255, 233, 92)),
+            ("zwei gelbe Textmarker übereinander bleiben gleich hell", 450, 300, (255, 241, 153)),
+            ("Reste eines radierten Textmarkers bleiben gleich hell", 200, 805, (255, 241, 153)),
+            ("grüner Textmarker über gelbem mischt sich", 450, 450, (153, 226, 133)),
+            ("grüner Textmarker auf Weiß", 550, 450, (153, 235, 194)),
             ("Bleistift mit halber Deckkraft", 300, 700, (127, 127, 127)),
             ("Papier bleibt weiß", 300, 900, (255, 255, 255)),
             ("Textmarker auf rotem Bildteil", 570, 200, (255, 88, 0)),
