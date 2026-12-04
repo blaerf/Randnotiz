@@ -34,7 +34,15 @@ public static class Program
         app.Startup += async (_, _) =>
         {
             app.DispatcherUnhandledException += (_, a) => { a.Handled = true; _unhandled.Add(a.Exception); };
-            try { await Run(); await CloseTests.Run(_out); await PenToolbarTests.Run(_out); await ObjectTests.Run(_out); await FolderTests.Run(_out); await BackupTests.Run(_out); await ExportTests.Run(_out); Check(_unhandled.Count == 0, "kein unbehandelter Fehler: " + string.Join(" | ", _unhandled.Select(x => x.Message))); code = 0; Console.WriteLine("SELFTEST OK"); }
+            if (args.Length > 1 && args[1] == "rahmen")
+            {
+                // Schneller Lauf nur für die Rahmen-Prüfung
+                try { await FocusFrameTests.Run(_out); code = 0; Console.WriteLine("SELFTEST OK"); }
+                catch (Exception e) { Console.WriteLine("SELFTEST FEHLER\n" + e); }
+                app.Shutdown();
+                return;
+            }
+            try { await Run(); await CloseTests.Run(_out); await PenToolbarTests.Run(_out); await ObjectTests.Run(_out); await FolderTests.Run(_out); await BackupTests.Run(_out); await ExportTests.Run(_out); await FocusFrameTests.Run(_out); Check(_unhandled.Count == 0, "kein unbehandelter Fehler: " + string.Join(" | ", _unhandled.Select(x => x.Message))); code = 0; Console.WriteLine("SELFTEST OK"); }
             catch (Exception e) { Console.WriteLine("SELFTEST FEHLER\n" + e + "\nUnbehandelt: " + string.Join("\n", _unhandled)); }
             app.Shutdown();
         };

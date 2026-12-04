@@ -27,6 +27,7 @@ public partial class MainWindow : Window
 
     public MainWindow(NoteStore store)
     {
+        KeyboardFocusFrame.Enable();
         InitializeComponent();
         _store = store;
         _folders = new FolderStore(store);

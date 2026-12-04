@@ -18,7 +18,11 @@
   <SolidColorBrush x:Key="Line" Color="#D3D9DE" />
   <SolidColorBrush x:Key="Hover" Color="#EAF2F2" />
   <SolidColorBrush x:Key="Press" Color="#BCD9D7" />
-  <SolidColorBrush x:Key="Focus" Color="#D9480F" />
+  <!-- Nur für Fehlermeldungen. Fokus und Auswahl werden nie rot angezeigt. -->
+  <SolidColorBrush x:Key="Problem" Color="#D9480F" />
+
+  <!-- Tastaturfokus: dunkler Rahmen aus KeyboardFocusFrame.cs, nur bei Bedienung mit der Tastatur.
+       Deshalb überall FocusVisualStyle="{x:Null}" und kein Trigger auf IsKeyboardFocused. -->
 
   <!-- Breite Bildlaufleisten, damit der Stift sie sicher trifft -->
   <sys:Double x:Key="{x:Static SystemParameters.VerticalScrollBarWidthKey}">32</sys:Double>
@@ -98,9 +102,6 @@
         <Setter TargetName="Symbol" Property="Visibility" Value="Collapsed" /><Setter TargetName="Text" Property="Margin" Value="0" />
       </Trigger>
       <Trigger Property="Content" Value="{x:Null}"><Setter TargetName="Text" Property="Visibility" Value="Collapsed" /></Trigger>
-      <Trigger Property="IsKeyboardFocused" Value="True">
-        <Setter TargetName="Back" Property="BorderBrush" Value="{StaticResource Focus}" />
-      </Trigger>
       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Back" Property="Opacity" Value="0.45" /></Trigger>
     </ControlTemplate.Triggers>
   </ControlTemplate>
@@ -179,7 +180,6 @@
               <Setter TargetName="Bar" Property="Fill" Value="{StaticResource Accent}" />
               <Setter TargetName="Symbol" Property="Stroke" Value="{StaticResource Accent}" />
             </Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Back" Property="BorderBrush" Value="{StaticResource Focus}" /></Trigger>
             <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Row" Property="Opacity" Value="0.5" /></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -199,7 +199,6 @@
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsChecked" Value="True"><Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource Accent}" /></Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource Focus}" /></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -223,7 +222,6 @@
               <Setter TargetName="Track" Property="BorderBrush" Value="{StaticResource Accent}" />
               <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right" /><Setter TargetName="Knob" Property="Fill" Value="White" />
             </Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Track" Property="BorderBrush" Value="{StaticResource Focus}" /></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>

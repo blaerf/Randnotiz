@@ -28,7 +28,6 @@
                 <Setter TargetName="Ring" Property="Background" Value="{StaticResource AccentSoft}" />
                 <Setter TargetName="Check" Property="Visibility" Value="Visible" />
               </Trigger>
-              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource Focus}" /></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>

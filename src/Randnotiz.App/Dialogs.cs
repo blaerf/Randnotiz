@@ -138,7 +138,7 @@ public sealed class NameDialog : LibraryDialog<string>
         _name = new TextBox { Text = name, MaxLength = maxLength, FontSize = 24, MinHeight = 64, Padding = new Thickness(10, 4, 10, 4), VerticalContentAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(_name, "Name");
         _name.KeyDown += (_, e) => { if (e.Key == Key.Enter) Confirm(); };
-        _problem = new TextBlock { Foreground = (Brush)Application.Current.FindResource("Focus"), FontSize = 18, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 6, 4, 6) };
+        _problem = new TextBlock { Foreground = (Brush)Application.Current.FindResource("Problem"), FontSize = 18, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 6, 4, 6) };
         _name.TextChanged += (_, _) => _problem.Text = "";
         _keyboard = new ScreenKeyboard { Target = _name, Visibility = Visibility.Collapsed };
         RegisterPart("NameBox", _name);

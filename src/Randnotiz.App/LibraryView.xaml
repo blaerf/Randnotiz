@@ -21,7 +21,6 @@
               <ContentPresenter />
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Back" Property="BorderBrush" Value="{StaticResource Focus}" /></Trigger>
               <DataTrigger Binding="{Binding IsSelected}" Value="True">
                 <Setter TargetName="Back" Property="Background" Value="{StaticResource AccentSoft}" /><Setter TargetName="Back" Property="BorderBrush" Value="{StaticResource Accent}" />
               </DataTrigger>
@@ -55,7 +54,6 @@
               <ContentPresenter VerticalAlignment="Center" />
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Back" Property="BorderBrush" Value="{StaticResource Focus}" /></Trigger>
               <DataTrigger Binding="{Binding IsSelected}" Value="True">
                 <Setter TargetName="Back" Property="Background" Value="{StaticResource AccentSoft}" /><Setter TargetName="Back" Property="BorderBrush" Value="{StaticResource Accent}" />
               </DataTrigger>
