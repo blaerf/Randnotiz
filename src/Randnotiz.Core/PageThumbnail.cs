@@ -20,7 +20,7 @@ public static class PageThumbnail
         foreach (var pageObject in page.Objects) DrawObject(canvas, renderer, noteId, pageObject, scale);
 
         canvas.Scale((float)scale);
-        foreach (var stroke in page.Strokes) DrawStroke(canvas, stroke);
+        foreach (var stroke in InkTools.DrawingOrder(page.Strokes)) DrawStroke(canvas, stroke);
         canvas.Flush();
         return new RenderedPage(width, height, bitmap.Bytes);
     }

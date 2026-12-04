@@ -33,7 +33,8 @@ public static class StrokeEraser
         void Close()
         {
             if (run.Count > 0 && run[^1] != lastKept) run.Add(lastKept);
-            if (run.Count > 1) result.Add(InkStroke.Create(stroke.Argb, stroke.Width, run));
+            // Reste behalten alle Eigenschaften des Strichs, nur Kennung und Punkte sind neu.
+            if (run.Count > 1) result.Add(stroke with { Id = Guid.NewGuid(), Points = [.. run] });
             run.Clear();
         }
 

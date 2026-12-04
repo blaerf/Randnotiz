@@ -150,7 +150,7 @@ public static unsafe class PdfExporter
             }
 
             foreach (var pageObject in model.Objects) objects.Draw(page, pageObject, Map);
-            foreach (var stroke in model.Strokes)
+            foreach (var stroke in InkTools.DrawingOrder(model.Strokes))
             {
                 nint path = 0;
                 foreach (var polygon in StrokeOutline.Polygons(stroke))

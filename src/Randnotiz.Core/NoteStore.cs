@@ -8,7 +8,9 @@ namespace Randnotiz.Core;
 /// note.json (Titel, Seiten, Objekte), ink/&lt;Seite&gt;.json (Striche), assets/&lt;sha256&gt;.&lt;ext&gt; (Vorlagen).</summary>
 public sealed class NoteStore(string root)
 {
-    private const int InkSchema = 1;
+    /// <summary>Strichdateien ohne Bleistift, Füller und Textmarker behalten Version 1 und bleiben Byte für Byte wie in 0.6.1.
+    /// Version 2 hält ältere Programme davon ab, die Strichart unbemerkt wegzulassen (sie würden „kind“ überlesen).</summary>
+    private const int PlainInkSchema = 1, InkWithKindsSchema = 2;
     /// <summary>Notizen ohne Objekte behalten Version 1. Version 2 hält ältere Programme davon ab,
     /// die Notiz zu öffnen und dabei die Objekte zu verlieren.</summary>
     private const int PlainNoteSchema = 1, NoteWithObjectsSchema = 2;
@@ -25,7 +27,8 @@ public sealed class NoteStore(string root)
     private sealed record PageFile(Guid Id, double Width, double Height, PageBackground? Background,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<PageObject>? Objects = null);
     private sealed record InkFile(int Schema, List<StrokeFile> Strokes);
-    private sealed record StrokeFile(Guid Id, uint Argb, float Width, float[] Points);
+    private sealed record StrokeFile(Guid Id, uint Argb, float Width, float[] Points,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] InkKind Kind = InkKind.Pen);
 
     /// <summary>Unveränderliche Momentaufnahme; darf in einem anderen Thread geschrieben werden.</summary>
     public sealed class Snapshot
@@ -139,7 +142,7 @@ public sealed class NoteStore(string root)
             Directory.CreateDirectory(Path.Combine(NoteDir(s.NoteId), "ink"));
             foreach (var (pageId, strokes) in s.Ink)
             {
-                var ink = new InkFile(InkSchema, [.. strokes.Select(ToFile)]);
+                var ink = new InkFile(InkSchemaFor(strokes), [.. strokes.Select(ToFile)]);
                 AtomicWrite(InkPath(s.NoteId, pageId), JsonSerializer.SerializeToUtf8Bytes(ink, Json));
             }
             AtomicWrite(Path.Combine(NoteDir(s.NoteId), "note.json"), s.NoteJson);
@@ -217,7 +220,7 @@ public sealed class NoteStore(string root)
         // Fehlt die Strichdatei, ist das ein Fehler: nie still mit leerer Seite überschreiben.
         var ink = JsonSerializer.Deserialize<InkFile>(File.ReadAllBytes(InkPath(noteId, page.Id)), Json)
                   ?? throw new InvalidDataException("Leere Strichdatei");
-        CheckSchema(ink.Schema, InkSchema);
+        CheckSchema(ink.Schema, InkWithKindsSchema);
         var objects = page.Objects ?? [];
         foreach (var pageObject in objects) CheckObject(pageObject);
         if (page.Background is { } background) CheckAsset(noteId, background);
@@ -229,6 +232,9 @@ public sealed class NoteStore(string root)
             Strokes = [.. ink.Strokes.Select(ToStroke)],
         };
     }
+
+    internal static int InkSchemaFor(IEnumerable<InkStroke> strokes)
+        => strokes.Any(s => s.Kind != InkKind.Pen) ? InkWithKindsSchema : PlainInkSchema;
 
     private static void CheckSchema(int schema, int newest)
     {
@@ -254,14 +260,15 @@ public sealed class NoteStore(string root)
         var pts = new float[s.Points.Length * 3];
         for (var i = 0; i < s.Points.Length; i++)
             (pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]) = (s.Points[i].X, s.Points[i].Y, s.Points[i].Pressure);
-        return new(s.Id, s.Argb, s.Width, pts);
+        return new(s.Id, s.Argb, s.Width, pts, s.Kind);
     }
 
     private static InkStroke ToStroke(StrokeFile f)
     {
-        if (f.Points.Length == 0 || f.Points.Length % 3 != 0) throw new InvalidDataException("Ungültiger Strich");
+        if (f.Points is null || f.Points.Length == 0 || f.Points.Length % 3 != 0) throw new InvalidDataException("Ungültiger Strich");
+        if (!Enum.IsDefined(f.Kind)) throw new InvalidDataException("Unbekannte Strichart");
         return new(f.Id, f.Argb, f.Width,
-            [.. f.Points.Chunk(3).Select(p => new InkPoint(p[0], p[1], Math.Clamp(p[2], 0, 1)))]);
+            [.. f.Points.Chunk(3).Select(p => new InkPoint(p[0], p[1], Math.Clamp(p[2], 0, 1)))], f.Kind);
     }
 
     /// <summary>Schreibt vollständig in eine Nebendatei und tauscht sie dann aus.</summary>

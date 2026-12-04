@@ -420,7 +420,7 @@ public class BackupTests
         target.Restore(Forge(source, _ => { })); // das Umbauen selbst ist in Ordnung
 
         using var fresh = new Collection();
-        AssertRejected(fresh, Forge(source, _ => { }, schema: 2));
+        AssertRejected(fresh, Forge(source, _ => { }, schema: BackupFormat.NewestSchema + 1));
         AssertRejected(fresh, Forge(source, _ => { }, schema: 0));
         AssertRejected(fresh, Forge(source, _ => { }, format: "Etwas anderes"));
         AssertRejected(fresh, Forge(source, f => f.Remove("folders.json")));

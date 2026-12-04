@@ -5,15 +5,29 @@ namespace Randnotiz.Core;
 /// <summary>Alle Koordinaten sind Seiteneinheiten (1/96 Zoll), Ursprung oben links.</summary>
 public readonly record struct InkPoint(float X, float Y, float Pressure);
 
-/// <summary>Ein unveränderlicher Strich. Änderungen erzeugen neue Striche, das hält Undo einfach.</summary>
-public sealed record InkStroke(Guid Id, uint Argb, float Width, ImmutableArray<InkPoint> Points)
-{
-    public static InkStroke Create(uint argb, float width, IEnumerable<InkPoint> points)
-        => new(Guid.NewGuid(), argb, width, [.. points]);
+/// <summary>Womit ein Strich geschrieben wurde. Bestimmt Spitze, Druckverhalten und Reihenfolge auf dem Blatt.
+/// Striche aus Versionen vor 0.7.0 sind alle „Pen“.</summary>
+public enum InkKind { Pen, Pencil, Fountain, Highlighter }
 
-    /// <summary>Halbe Strichbreite am Punkt. Formel wie in WPF (Druck 0..1 ergibt Faktor 0,25..1,75),
+/// <summary>Form der Spitze in Seiteneinheiten bei mittlerem Druck. Rund heißt Kreis mit Durchmesser Width.
+/// Sonst ein Rechteck Width × Height, um Angle Grad gedreht (im Uhrzeigersinn auf dem Bildschirm).</summary>
+public readonly record struct InkTip(bool Round, float Width, float Height, float Angle);
+
+/// <summary>Ein unveränderlicher Strich. Änderungen erzeugen neue Striche, das hält Undo einfach.
+/// Der Druck der Punkte ist schon auf das Werkzeug umgerechnet (siehe InkTools.EffectivePressure).</summary>
+public sealed record InkStroke(Guid Id, uint Argb, float Width, ImmutableArray<InkPoint> Points, InkKind Kind = InkKind.Pen)
+{
+    public static InkStroke Create(uint argb, float width, IEnumerable<InkPoint> points, InkKind kind = InkKind.Pen)
+        => new(Guid.NewGuid(), argb, width, [.. points], kind);
+
+    /// <summary>Druckfaktor am Punkt. Formel wie in WPF (Druck 0..1 ergibt Faktor 0,25..1,75),
     /// damit Export und Bildschirm zusammenpassen.</summary>
-    public float RadiusAt(InkPoint p) => Width * (0.25f + 1.5f * p.Pressure) / 2f;
+    public static float Factor(InkPoint p) => 0.25f + 1.5f * p.Pressure;
+
+    /// <summary>Halbe Strichbreite am Punkt; bei flacher Spitze die halbe lange Seite.</summary>
+    public float RadiusAt(InkPoint p) => Width * Factor(p) / 2f;
+
+    public InkTip Tip => InkTools.Tip(Kind, Width);
 }
 
 public enum BackgroundKind { Pdf, Image }

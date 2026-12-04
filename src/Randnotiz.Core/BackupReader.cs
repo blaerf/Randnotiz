@@ -62,7 +62,7 @@ internal sealed class BackupReader : IDisposable
         var root = document.RootElement;
         if (root.GetProperty("format").GetString() != BackupFormat.FormatName) throw new InvalidDataException("Das ist keine Randnotiz-Sicherung");
         var schema = root.GetProperty("schema").GetInt32();
-        if (schema > BackupFormat.Schema)
+        if (schema > BackupFormat.NewestSchema)
             throw new RandnotizException("Diese Sicherung stammt aus einer neueren Version von Randnotiz. Bitte zuerst Randnotiz aktualisieren.");
         if (schema < 1) throw new InvalidDataException($"Unbekannte Sicherungsversion {schema}");
     }

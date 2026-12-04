@@ -47,16 +47,26 @@ public static class BackupWriter
         using (var archive = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true))
         {
             var entries = new List<BackupFormat.FileEntry> { Add(archive, BackupFormat.FoldersEntry, folders.Serialize(notes)) };
+            var schema = BackupFormat.PlainSchema;
             foreach (var id in notes)
                 foreach (var (name, data) in store.ReadFiles(id))
+                {
                     entries.Add(Add(archive, $"{BackupFormat.NotesPrefix}{id:N}/{name}", data));
+                    if (name.StartsWith("ink/", StringComparison.Ordinal) && InkSchemaOf(data) > 1) schema = BackupFormat.SchemaWithStrokeKinds;
+                }
             var app = typeof(BackupWriter).Assembly.GetName().Version?.ToString(3) ?? "";
             var manifest = JsonSerializer.SerializeToUtf8Bytes(
-                new BackupFormat.Manifest(BackupFormat.FormatName, BackupFormat.Schema, app, DateTimeOffset.Now, entries), BackupFormat.Json);
+                new BackupFormat.Manifest(BackupFormat.FormatName, schema, app, DateTimeOffset.Now, entries), BackupFormat.Json);
             Add(archive, BackupFormat.ManifestEntry, manifest);
             Add(archive, BackupFormat.ManifestHashEntry, Encoding.ASCII.GetBytes(BackupFormat.HashOf(manifest)));
         }
         file.Flush(flushToDisk: true);
+    }
+
+    private static int InkSchemaOf(byte[] inkJson)
+    {
+        using var document = JsonDocument.Parse(inkJson);
+        return document.RootElement.GetProperty("schema").GetInt32();
     }
 
     private static BackupFormat.FileEntry Add(ZipArchive archive, string path, byte[] data)
