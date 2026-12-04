@@ -4,9 +4,12 @@
       <StackPanel>
         <DockPanel>
           <Button DockPanel.Dock="Left" x:Name="BackButton" Style="{StaticResource Flat}" Tag="{StaticResource IconBack}" Click="OnBack" AutomationProperties.Name="Zurück zur Übersicht" />
-          <!-- Rechts in der Titelzeile, damit die Werkzeugleiste auch bei 1440 px (Surface Pro 9, 200 %) in eine Zeile passt -->
+          <!-- Rechts in der Titelzeile, damit die Werkzeugleiste auch bei 1440 px (Surface Pro 9, 200 %) in eine Zeile passt (auch „Papier“, ab 0.8.0) -->
           <Button DockPanel.Dock="Right" x:Name="MoreButton" Style="{StaticResource Flat}" Tag="{StaticResource IconMore}" Click="OnMoreMenu" AutomationProperties.Name="Ansicht" />
           <Button DockPanel.Dock="Right" x:Name="ExportButton" Style="{StaticResource Flat}" Tag="{StaticResource IconExport}" Content="Exportieren" ToolTip="Als PDF exportieren" Click="OnExport" />
+          <Button DockPanel.Dock="Right" x:Name="PaperButton" Style="{StaticResource Flat}" Tag="{StaticResource IconPaper}" Click="OnPaperMenu" ToolTip="Muster und Abstand dieser Seite" AutomationProperties.Name="Papier">
+            <StackPanel Orientation="Horizontal"><TextBlock Text="Papier" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="4,0,-6,0" /></StackPanel>
+          </Button>
           <TextBlock DockPanel.Dock="Right" x:Name="Status" Style="{StaticResource SmallText}" VerticalAlignment="Center" TextAlignment="Right" Margin="12,0" MinWidth="130" />
           <TextBox x:Name="TitleBox" FontSize="21" FontWeight="SemiBold" MinHeight="56" MinWidth="120" Padding="8,0" VerticalContentAlignment="Center" Background="Transparent" BorderThickness="0" MaxLength="200" LostKeyboardFocus="OnTitleDone" KeyDown="OnTitleKey" AutomationProperties.Name="Titel" />
         </DockPanel>
@@ -111,12 +114,50 @@
       <Popup x:Name="InsertMenu" PlacementTarget="{Binding ElementName=InsertButton}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
         <Border Style="{StaticResource PopupCard}">
           <StackPanel>
-            <Button x:Name="AddPageButton" Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconNote}" Content="Leere Seite" Click="OnAddPage" />
-            <Button Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconList}" IsEnabled="False" AutomationProperties.Name="Linierte Seite, kommt später">
-              <StackPanel Orientation="Horizontal"><TextBlock Text="Linierte Seite" Margin="0,0,14,0" /><TextBlock Style="{StaticResource SoonText}" /></StackPanel>
-            </Button>
+            <Button x:Name="AddPageButton" Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconNote}" Content="Leere Seite" Click="OnAddPage" ToolTip="Mit dem Papier der angezeigten Seite" />
             <Button x:Name="ImportButton" Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconImport}" Content="Als Notizseiten importieren" Click="OnImport" />
             <Button x:Name="PlaceButton" Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconPicture}" Content="Auf dieser Seite einfügen" Click="OnPlace" />
+          </StackPanel>
+        </Border>
+      </Popup>
+
+      <!-- Papier der angezeigten Seite. Ein Muster wählen schließt das Menü; Abstand ändern lässt es offen. -->
+      <Popup x:Name="PaperMenu" PlacementTarget="{Binding ElementName=PaperButton}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
+        <Border Style="{StaticResource PopupCard}" Padding="20,16" Width="464">
+          <StackPanel>
+            <TextBlock x:Name="PaperMenuTitle" Text="Papier dieser Seite" FontSize="20" FontWeight="SemiBold" />
+            <UniformGrid x:Name="PaperChoices" Rows="1" Margin="-3,12,-3,0">
+              <RadioButton x:Name="PaperNone" Style="{StaticResource PaperChoice}" GroupName="Paper" Tag="{StaticResource PaperPlainSample}" Content="Ohne" Click="OnPaperKind" AutomationProperties.Name="Ohne Muster" />
+              <RadioButton x:Name="PaperLined" Style="{StaticResource PaperChoice}" GroupName="Paper" Tag="{StaticResource PaperLinedSample}" Content="Liniert" Click="OnPaperKind" />
+              <RadioButton x:Name="PaperGrid" Style="{StaticResource PaperChoice}" GroupName="Paper" Tag="{StaticResource PaperGridSample}" Content="Kariert" Click="OnPaperKind" />
+              <RadioButton x:Name="PaperDots" Style="{StaticResource PaperChoice}" GroupName="Paper" Tag="{StaticResource PaperDotsSample}" Content="Gepunktet" Click="OnPaperKind" />
+            </UniformGrid>
+            <StackPanel x:Name="SpacingPanel">
+              <Border Height="1" Background="{StaticResource Line}" Margin="0,12" />
+              <TextBlock x:Name="SpacingLabel" Text="Zeilenabstand" FontWeight="SemiBold" />
+              <DockPanel Margin="0,4,0,0">
+                <Button x:Name="SpacingDown" DockPanel.Dock="Left" Tag="{StaticResource IconMinus}" Click="OnSpacingDown" MinWidth="72" ToolTip="0,5 mm weniger" AutomationProperties.Name="Abstand verkleinern" />
+                <Button x:Name="SpacingUp" DockPanel.Dock="Right" Tag="{StaticResource IconPlus}" Click="OnSpacingUp" MinWidth="72" ToolTip="0,5 mm mehr" AutomationProperties.Name="Abstand vergrößern" />
+                <TextBlock x:Name="SpacingText" FontSize="26" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </DockPanel>
+              <Slider x:Name="SpacingSlider" Minimum="2" Maximum="20" Value="8" TickFrequency="0.5" IsSnapToTickEnabled="True" SmallChange="0.5" LargeChange="1" Margin="0,6,0,0" ValueChanged="OnSpacing" AutomationProperties.Name="Abstand in Millimetern" />
+              <DockPanel Margin="0,0,0,0">
+                <TextBlock DockPanel.Dock="Left" Style="{StaticResource SmallText}" FontSize="15" Text="2 mm" />
+                <TextBlock DockPanel.Dock="Right" Style="{StaticResource SmallText}" FontSize="15" Text="20 mm" />
+                <TextBlock />
+              </DockPanel>
+            </StackPanel>
+            <TextBlock x:Name="PaperHint" Style="{StaticResource SmallText}" FontSize="15" TextWrapping="Wrap" Margin="0,10,0,0" />
+          </StackPanel>
+        </Border>
+      </Popup>
+
+      <!-- Nur wenn die Notiz ein Papiermuster hat -->
+      <Popup x:Name="ExportMenu" PlacementTarget="{Binding ElementName=ExportButton}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
+        <Border Style="{StaticResource PopupCard}">
+          <StackPanel>
+            <Button x:Name="ExportWithPaperButton" Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconPaper}" Content="PDF mit Papiermuster" Click="OnExportWithPaper" />
+            <Button x:Name="ExportWithoutPaperButton" Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconNote}" Content="PDF ohne Papiermuster" Click="OnExportWithoutPaper" />
           </StackPanel>
         </Border>
       </Popup>

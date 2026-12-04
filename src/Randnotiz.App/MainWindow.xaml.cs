@@ -129,11 +129,12 @@ public partial class MainWindow : Window
         }
     }
 
-    public async Task<bool> ExportOpenAsync(string file)
+    /// <param name="withPaper">false: PDF ohne Papiermuster; die Notiz bleibt unverändert.</param>
+    public async Task<bool> ExportOpenAsync(string file, bool withPaper = true)
     {
         if (Editor is not { } editor) return false;
         editor.FinishInput();
-        return await RunBusyAsync("PDF wird erstellt …", () => { PdfExporter.Export(_store, editor.Note, file); return "ok"; }) is not null;
+        return await RunBusyAsync("PDF wird erstellt …", () => { PdfExporter.Export(_store, editor.Note, file, withPaper); return "ok"; }) is not null;
     }
 
     /// <summary>Speichert und kehrt zur Übersicht zurück; bei einem Fehler bleibt die Notiz offen.</summary>
@@ -215,10 +216,10 @@ public partial class MainWindow : Window
         editor.BackRequested += async () => await CloseEditorAsync();
         editor.ImportRequested += async () => { if (PickImport() is { } file) await ImportIntoOpenAsync(file); };
         editor.PlaceRequested += async () => { if (PickImport() is { } file) await PlaceOnOpenAsync(file); };
-        editor.ExportRequested += async () =>
+        editor.ExportRequested += async withPaper =>
         {
             var dialog = new SaveFileDialog { Filter = "PDF-Dokument|*.pdf", DefaultExt = ".pdf", AddExtension = true, FileName = ExportFile.NameFor(editor.Note.Title) + ExportFile.Extension };
-            if (dialog.ShowDialog(this) == true && await ExportOpenAsync(dialog.FileName))
+            if (dialog.ShowDialog(this) == true && await ExportOpenAsync(dialog.FileName, withPaper))
                 MessageBox.Show(this, "Die PDF wurde gespeichert:\n" + dialog.FileName, "Randnotiz");
         };
         _browse.Library.StopLoading();

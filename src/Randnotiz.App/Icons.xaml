@@ -37,5 +37,11 @@
   <Geometry x:Key="IconDown">M12,4 V20 M5,13 L12,20 L19,13</Geometry>
   <Geometry x:Key="IconFirst">M12,21 V8 M5,15 L12,8 L19,15 M4,3.5 H20</Geometry>
   <Geometry x:Key="IconLast">M12,3 V16 M5,9 L12,16 L19,9 M4,20.5 H20</Geometry>
+  <Geometry x:Key="IconPaper">M6,3 H18 V21 H6 Z M6,8 H18 M6,12 H18 M6,16 H18</Geometry>
+  <!-- Muster für die Auswahl im Papiermenü, in einem Blatt von 36 × 48 -->
+  <Geometry x:Key="PaperPlainSample">M0,0</Geometry>
+  <Geometry x:Key="PaperLinedSample">M0,8 H36 M0,16 H36 M0,24 H36 M0,32 H36 M0,40 H36</Geometry>
+  <Geometry x:Key="PaperGridSample">M0,6 H36 M0,12 H36 M0,18 H36 M0,24 H36 M0,30 H36 M0,36 H36 M0,42 H36 M6,0 V48 M12,0 V48 M18,0 V48 M24,0 V48 M30,0 V48</Geometry>
+  <Geometry x:Key="PaperDotsSample">M5.3,6 A0.7,0.7 0 1 1 5.31,6 Z M11.3,6 A0.7,0.7 0 1 1 11.31,6 Z M17.3,6 A0.7,0.7 0 1 1 17.31,6 Z M23.3,6 A0.7,0.7 0 1 1 23.31,6 Z M29.3,6 A0.7,0.7 0 1 1 29.31,6 Z M5.3,12 A0.7,0.7 0 1 1 5.31,12 Z M11.3,12 A0.7,0.7 0 1 1 11.31,12 Z M17.3,12 A0.7,0.7 0 1 1 17.31,12 Z M23.3,12 A0.7,0.7 0 1 1 23.31,12 Z M29.3,12 A0.7,0.7 0 1 1 29.31,12 Z M5.3,18 A0.7,0.7 0 1 1 5.31,18 Z M11.3,18 A0.7,0.7 0 1 1 11.31,18 Z M17.3,18 A0.7,0.7 0 1 1 17.31,18 Z M23.3,18 A0.7,0.7 0 1 1 23.31,18 Z M29.3,18 A0.7,0.7 0 1 1 29.31,18 Z M5.3,24 A0.7,0.7 0 1 1 5.31,24 Z M11.3,24 A0.7,0.7 0 1 1 11.31,24 Z M17.3,24 A0.7,0.7 0 1 1 17.31,24 Z M23.3,24 A0.7,0.7 0 1 1 23.31,24 Z M29.3,24 A0.7,0.7 0 1 1 29.31,24 Z M5.3,30 A0.7,0.7 0 1 1 5.31,30 Z M11.3,30 A0.7,0.7 0 1 1 11.31,30 Z M17.3,30 A0.7,0.7 0 1 1 17.31,30 Z M23.3,30 A0.7,0.7 0 1 1 23.31,30 Z M29.3,30 A0.7,0.7 0 1 1 29.31,30 Z M5.3,36 A0.7,0.7 0 1 1 5.31,36 Z M11.3,36 A0.7,0.7 0 1 1 11.31,36 Z M17.3,36 A0.7,0.7 0 1 1 17.31,36 Z M23.3,36 A0.7,0.7 0 1 1 23.31,36 Z M29.3,36 A0.7,0.7 0 1 1 29.31,36 Z M5.3,42 A0.7,0.7 0 1 1 5.31,42 Z M11.3,42 A0.7,0.7 0 1 1 11.31,42 Z M17.3,42 A0.7,0.7 0 1 1 17.31,42 Z M23.3,42 A0.7,0.7 0 1 1 23.31,42 Z M29.3,42 A0.7,0.7 0 1 1 29.31,42 Z</Geometry>
   <Geometry x:Key="IconRight">M4,12 H20 M13,5 L20,12 L13,19</Geometry>
 </ResourceDictionary>

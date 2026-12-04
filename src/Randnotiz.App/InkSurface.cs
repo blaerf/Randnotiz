@@ -64,6 +64,7 @@ public sealed class InkSurface : Border
     }
 
     private readonly InkPresenter _presenter = new();
+    private readonly PaperLayer _paper = new();
     private readonly HighlighterLayer _highlighters = new();
     private readonly PenRenderer _pen = new();
     private readonly ObjectEditing _objects = new();
@@ -106,7 +107,9 @@ public sealed class InkSurface : Border
         Background = Brushes.White;
         Cursor = Cursors.Pen;
         _objectHandles = new ObjectHandles(_objects);
-        Child = new Grid { Children = { _objectLayer, _highlighters, _presenter, _objectHandles } };
+        // Von unten nach oben: Papiermuster, Objekte, Textmarker, übrige Handschrift, Griffe.
+        // Eine importierte Vorlage (PDF- oder Bildseite) ist der Hintergrund des Rahmens; diese Seiten haben kein Muster.
+        Child = new Grid { Children = { _paper, _objectLayer, _highlighters, _presenter, _objectHandles } };
         _objects.Changed += ShowObjects;
         Stylus.SetIsPressAndHoldEnabled(this, false);
         Stylus.SetIsFlicksEnabled(this, false);
@@ -128,6 +131,7 @@ public sealed class InkSurface : Border
             _shown.Clear();
             _presenter.Strokes = [];
             _highlighters.Show([]);
+            _paper.Show(value);
             _objectLayer.Clear();
             _objects.SetPage(value);
             if (value is null) return;
@@ -180,6 +184,7 @@ public sealed class InkSurface : Border
     {
         if (_page is null) return;
         _objects.PageChanged();
+        _paper.Show(_page);
         // Textmarker zeichnet eine eigene Ebene darunter; der InkPresenter zeigt nur die übrigen Striche.
         _highlighters.Show([.. _page.Strokes.Where(InkTools.IsHighlighter)]);
         var wanted = new HashSet<InkStroke>(_page.Strokes.Where(s => !InkTools.IsHighlighter(s)), ReferenceEqualityComparer.Instance);

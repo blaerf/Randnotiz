@@ -34,6 +34,8 @@ public partial class EditorView : UserControl
     private RadioButton? _chosenAtPress;
     /// <summary>Das Menü zeigt gerade die Werte eines anderen Werkzeugs an; das ist keine Bedienung.</summary>
     private bool _showingTool;
+    /// <summary>Das Papiermenü zeigt gerade die Werte der Seite an; das ist keine Bedienung.</summary>
+    private bool _showingPaper;
     /// <summary>Wir schließen selbst; das ist kein Tipp, der ein Menü zugemacht hat.</summary>
     private bool _closingMenus;
     private int _page, _renderVersion;
@@ -43,7 +45,9 @@ public partial class EditorView : UserControl
     private (NotePage Page, double Scale)? _drawnBackground;
     private bool _closed, _saveFailed, _updatingPageList;
 
-    public event Action? BackRequested, ImportRequested, PlaceRequested, ExportRequested;
+    public event Action? BackRequested, ImportRequested, PlaceRequested;
+    /// <summary>PDF-Export der Notiz; true heißt mit Papiermuster.</summary>
+    public event Action<bool>? ExportRequested;
     public Note Note => _editor.Note;
     public int PageIndex => _page;
     public bool IsClosed => _closed;
@@ -396,7 +400,7 @@ public partial class EditorView : UserControl
 
     // --- Menüs ---
 
-    private Popup[] Menus => [PenMenu, InsertMenu, MoreMenu];
+    private Popup[] Menus => [PenMenu, InsertMenu, PaperMenu, ExportMenu, MoreMenu];
 
     /// <summary>Popup.Closed kommt verzögert und damit zu spät für denselben Tipp; IsOpen ändert sich sofort.</summary>
     private void RememberMenuClosing()
@@ -531,12 +535,89 @@ public partial class EditorView : UserControl
         PlaceRequested?.Invoke();
     }
 
-    private void OnExport(object s, RoutedEventArgs e) => ExportRequested?.Invoke();
+    // Hat die Notiz ein Papiermuster, fragt ein kleines Menü „mit“ oder „ohne“. Sonst gibt es nichts zu fragen.
+    private void OnExport(object s, RoutedEventArgs e)
+    {
+        if (Note.Pages.Any(p => PaperDrawing.For(p) != PaperDrawing.Empty)) ToggleMenu(ExportMenu);
+        else ExportRequested?.Invoke(true);
+    }
 
+    private void OnExportWithPaper(object s, RoutedEventArgs e) { CloseMenus(); ExportRequested?.Invoke(true); }
+    private void OnExportWithoutPaper(object s, RoutedEventArgs e) { CloseMenus(); ExportRequested?.Invoke(false); }
+
+    /// <summary>Neue leere Seite mit Muster und Abstand der angezeigten Seite.</summary>
     private void OnAddPage(object s, RoutedEventArgs e)
     {
         CloseMenus();
-        InsertAfterCurrent([new NotePage()]);
+        InsertAfterCurrent([NotePage.Blank(Note.Pages[_page].Paper)]);
+    }
+
+    // --- Papier ---
+
+    private void OnPaperMenu(object s, RoutedEventArgs e)
+    {
+        ShowPaper();
+        ToggleMenu(PaperMenu);
+    }
+
+    private RadioButton PaperButtonFor(PaperKind kind) => kind switch
+    {
+        PaperKind.Lined => PaperLined,
+        PaperKind.Grid => PaperGrid,
+        PaperKind.Dots => PaperDots,
+        _ => PaperNone,
+    };
+
+    /// <summary>Zeigt Muster und Abstand der angezeigten Seite im Papiermenü.</summary>
+    private void ShowPaper()
+    {
+        var page = Note.Pages[_page];
+        var paper = page.Paper;
+        var imported = page.Background is not null;
+        _showingPaper = true;
+        try
+        {
+            PaperMenuTitle.Text = $"Papier von Seite {_page + 1}";
+            PaperChoices.IsEnabled = !imported;
+            foreach (var kind in Enum.GetValues<PaperKind>()) PaperButtonFor(kind).IsChecked = !imported && paper.Kind == kind;
+            SpacingPanel.Visibility = imported || paper.Kind == PaperKind.None ? Visibility.Collapsed : Visibility.Visible;
+            SpacingLabel.Text = paper.Kind switch { PaperKind.Grid => "Kästchengröße", PaperKind.Dots => "Punktabstand", _ => "Zeilenabstand" };
+            SpacingSlider.Value = paper.SpacingMm;
+            SpacingText.Text = paper.SpacingMm.ToString("0.0", German) + " mm";
+            SpacingDown.IsEnabled = paper.SpacingMm > PaperPattern.MinSpacingMm;
+            SpacingUp.IsEnabled = paper.SpacingMm < PaperPattern.MaxSpacingMm;
+            PaperHint.Text = imported
+                ? "Importierte PDF- und Bildseiten haben kein Papiermuster. Es läge ganz unter der importierten Seite."
+                : "Neue leere Seiten übernehmen Muster und Abstand dieser Seite.";
+        }
+        finally { _showingPaper = false; }
+    }
+
+    /// <summary>Ein Muster ist eine fertige Auswahl und schließt das Menü, wie Farben im Stiftmenü.</summary>
+    private void OnPaperKind(object s, RoutedEventArgs e)
+    {
+        var kind = Enum.GetValues<PaperKind>().First(k => PaperButtonFor(k) == s);
+        var page = Note.Pages[_page];
+        _editor.SetPaper(page, page.Paper with { Kind = kind });
+        CloseMenus();
+    }
+
+    // Abstand ändern lässt das Menü offen: man probiert oft mehrere Werte nacheinander.
+    private void OnSpacing(object s, RoutedPropertyChangedEventArgs<double> e)
+    {
+        // Während InitializeComponent gibt es den Editor noch nicht.
+        if (!_showingPaper && _editor is not null) SetSpacing(e.NewValue);
+    }
+
+    private void OnSpacingDown(object s, RoutedEventArgs e) => SetSpacing(Note.Pages[_page].Paper.SpacingMm - PaperPattern.SpacingStepMm);
+    private void OnSpacingUp(object s, RoutedEventArgs e) => SetSpacing(Note.Pages[_page].Paper.SpacingMm + PaperPattern.SpacingStepMm);
+
+    /// <summary>Ändert nur das Muster; Striche und Objekte bleiben, wo sie sind.</summary>
+    private void SetSpacing(double mm)
+    {
+        var page = Note.Pages[_page];
+        _editor.SetPaper(page, page.Paper.WithSpacing(mm));
+        ShowPaper();
     }
 
     // Jeder Eintrag im Ansichtsmenü ist eine fertige Auswahl und schließt das Menü.
