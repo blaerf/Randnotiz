@@ -9,16 +9,17 @@ public static unsafe class PdfExporter
 {
     private const double ToPoints = 72.0 / 96;
 
-    public static void Export(NoteStore store, Note note, string path)
-        => ExportFile.Write(path, Build(store, [note], CancellationToken.None), overwrite: true);
+    /// <param name="withPaper">false: Seiten ohne Papiermuster ausgeben. Die Notiz selbst bleibt unverändert.</param>
+    public static void Export(NoteStore store, Note note, string path, bool withPaper = true)
+        => ExportFile.Write(path, Build(store, [note], CancellationToken.None, withPaper), overwrite: true);
 
     /// <summary>Baut eine PDF aus allen Notizen in der angegebenen Reihenfolge.</summary>
-    internal static byte[] Build(NoteStore store, IReadOnlyList<Note> notes, CancellationToken stop)
+    internal static byte[] Build(NoteStore store, IReadOnlyList<Note> notes, CancellationToken stop, bool withPaper = true)
     {
-        lock (Pdfium.Gate) return BuildLocked(store, notes, stop);
+        lock (Pdfium.Gate) return BuildLocked(store, notes, stop, withPaper);
     }
 
-    private static byte[] BuildLocked(NoteStore store, IReadOnlyList<Note> notes, CancellationToken stop)
+    private static byte[] BuildLocked(NoteStore store, IReadOnlyList<Note> notes, CancellationToken stop, bool withPaper)
     {
         Pdfium.EnsureReady();
         var doc = Pdfium.FPDF_CreateNewDocument();
@@ -33,7 +34,7 @@ public static unsafe class PdfExporter
                 stop.ThrowIfCancellationRequested();
                 var objects = new PdfObjectWriter(store, note.Id, doc);
                 objectWriters.Add(objects);
-                AddPages(store, note, doc, pageCount, sources);
+                AddPages(store, note, doc, pageCount, sources, withPaper);
                 for (var i = 0; i < note.Pages.Count; i++)
                 {
                     stop.ThrowIfCancellationRequested();
@@ -53,14 +54,14 @@ public static unsafe class PdfExporter
     }
 
     /// <summary>Fügt die Vorlagen und leeren Seiten einer Notiz ab firstIndex an.</summary>
-    private static void AddPages(NoteStore store, Note note, nint doc, int firstIndex, Dictionary<string, Pdfium.Document> sources)
+    private static void AddPages(NoteStore store, Note note, nint doc, int firstIndex, Dictionary<string, Pdfium.Document> sources, bool withPaper)
     {
         for (var i = 0; i < note.Pages.Count;)
         {
             var bg = note.Pages[i].Background;
             if (bg?.Kind != BackgroundKind.Pdf)
             {
-                AddPlainPage(store, note, doc, note.Pages[i], firstIndex + i);
+                AddPlainPage(store, note, doc, note.Pages[i], firstIndex + i, withPaper);
                 i++;
                 continue;
             }
@@ -76,14 +77,19 @@ public static unsafe class PdfExporter
         }
     }
 
-    private static void AddPlainPage(NoteStore store, Note note, nint doc, NotePage model, int index)
+    private static void AddPlainPage(NoteStore store, Note note, nint doc, NotePage model, int index, bool withPaper)
     {
         double w = model.Width * ToPoints, h = model.Height * ToPoints;
         var page = Pdfium.FPDFPage_New(doc, index, w, h);
         Check(page);
         try
         {
-            if (model.Background is not { } bg) return;
+            if (model.Background is not { } bg)
+            {
+                // Das Muster kommt zuerst auf die Seite und liegt damit unter Objekten und Handschrift.
+                if (withPaper && DrawPaper(page, model)) Check(Pdfium.FPDFPage_GenerateContent(page));
+                return;
+            }
             var img = Pdfium.FPDFPageObj_NewImageObj(doc);
             LoadImage(page, img, store.AssetPath(note.Id, bg.Asset));
             var m = new Pdfium.Matrix { A = (float)w, D = (float)h };
@@ -92,6 +98,45 @@ public static unsafe class PdfExporter
             Check(Pdfium.FPDFPage_GenerateContent(page));
         }
         finally { Pdfium.FPDF_ClosePage(page); }
+    }
+
+    /// <summary>Zeichnet das Papiermuster als Vektorflächen: alle Linien ein Pfad, alle Punkte ein Pfad.
+    /// Liefert false, wenn die Seite kein Muster hat.</summary>
+    private static bool DrawPaper(nint page, NotePage model)
+    {
+        var paper = PaperDrawing.For(model);
+        if (paper.Lines.Count == 0 && paper.Dots.Count == 0) return false;
+        // Neue Seiten haben keine Drehung: y zeigt in der PDF nach oben.
+        var height = model.Height;
+        (float, float) Map((double X, double Y) p) => ((float)(p.X * ToPoints), (float)((height - p.Y) * ToPoints));
+        IEnumerable<(double X, double Y)[]> rects = paper.Lines.Select(r => new[]
+            { (r.X, r.Y), (r.X + r.Width, r.Y), (r.X + r.Width, r.Y + r.Height), (r.X, r.Y + r.Height) });
+        FillPolygons(page, rects, PaperDrawing.LineArgb, Map);
+        FillPolygons(page, paper.Dots.Select(d => PaperDrawing.DotPolygon(d)), PaperDrawing.DotArgb, Map);
+        return true;
+    }
+
+    /// <summary>Füllt alle Vielecke als einen Pfad (Füllregel „nonzero“) in einer Farbe.</summary>
+    private static void FillPolygons(nint page, IEnumerable<(double X, double Y)[]> polygons, uint argb, Func<(double X, double Y), (float X, float Y)> map)
+    {
+        nint path = 0;
+        foreach (var polygon in polygons)
+        {
+            var (x, y) = map(polygon[0]);
+            if (path == 0) path = Pdfium.FPDFPageObj_CreateNewPath(x, y);
+            else Pdfium.FPDFPath_MoveTo(path, x, y);
+            foreach (var pt in polygon.AsSpan(1))
+            {
+                (x, y) = map(pt);
+                Pdfium.FPDFPath_LineTo(path, x, y);
+            }
+            Pdfium.FPDFPath_Close(path);
+        }
+        if (path == 0) return;
+        const int nonZero = 2;
+        Check(Pdfium.FPDFPath_SetDrawMode(path, nonZero, 0));
+        Check(Pdfium.FPDFPageObj_SetFillColor(path, argb >> 16 & 255, argb >> 8 & 255, argb & 255, argb >> 24));
+        Pdfium.FPDFPage_InsertObject(page, path);
     }
 
     internal static void LoadImage(nint page, nint img, string file)
@@ -150,27 +195,7 @@ public static unsafe class PdfExporter
             }
 
             foreach (var pageObject in model.Objects) objects.Draw(page, pageObject, Map);
-            foreach (var layer in InkTools.DrawingLayers(model.Strokes))
-            {
-                nint path = 0;
-                foreach (var polygon in layer.Polygons())
-                {
-                    var (x, y) = Map(polygon[0]);
-                    if (path == 0) path = Pdfium.FPDFPageObj_CreateNewPath(x, y);
-                    else Pdfium.FPDFPath_MoveTo(path, x, y);
-                    foreach (var pt in polygon.AsSpan(1))
-                    {
-                        (x, y) = Map(pt);
-                        Pdfium.FPDFPath_LineTo(path, x, y);
-                    }
-                    Pdfium.FPDFPath_Close(path);
-                }
-                const int nonZero = 2;
-                Check(Pdfium.FPDFPath_SetDrawMode(path, nonZero, 0));
-                var c = layer.Argb;
-                Check(Pdfium.FPDFPageObj_SetFillColor(path, c >> 16 & 255, c >> 8 & 255, c & 255, c >> 24));
-                Pdfium.FPDFPage_InsertObject(page, path);
-            }
+            foreach (var layer in InkTools.DrawingLayers(model.Strokes)) FillPolygons(page, layer.Polygons(), layer.Argb, Map);
             Check(Pdfium.FPDFPage_GenerateContent(page));
         }
         finally { if (page != 0) Pdfium.FPDF_ClosePage(page); }

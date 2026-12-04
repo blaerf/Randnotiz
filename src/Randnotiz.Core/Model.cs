@@ -45,6 +45,11 @@ public sealed class NotePage
     /// <summary>Platzierte Bilder und PDF-Seiten; das letzte liegt oben. Striche liegen immer darüber.</summary>
     public ImmutableArray<PageObject> Objects { get; internal set; } = [];
     public ImmutableArray<InkStroke> Strokes { get; internal set; } = [];
+    /// <summary>Papiermuster hinter allen Inhalten. Nur für Seiten ohne importierte Vorlage (Background).</summary>
+    public PaperPattern Paper { get; internal set; } = PaperPattern.Plain;
+
+    /// <summary>Neue leere Seite mit dem Papier einer vorhandenen, etwa der gerade angezeigten.</summary>
+    public static NotePage Blank(PaperPattern paper) => new() { Paper = paper };
 }
 
 public sealed class Note
@@ -58,8 +63,9 @@ public sealed class Note
     public List<NotePage> Pages { get; init; } = [];
 }
 
-/// <summary>Eintrag der Übersicht. Error ist gesetzt, wenn die Notiz nicht lesbar ist.</summary>
-public sealed record NoteSummary(Guid Id, string Title, DateTimeOffset Modified, int PageCount, string? Error);
+/// <summary>Eintrag der Übersicht. Error ist gesetzt, wenn die Notiz nicht lesbar ist.
+/// HasPaper: mindestens eine Seite hat ein Papiermuster.</summary>
+public sealed record NoteSummary(Guid Id, string Title, DateTimeOffset Modified, int PageCount, string? Error, bool HasPaper = false);
 
 /// <summary>Fehler mit einer Meldung, die direkt angezeigt werden kann.</summary>
 public sealed class RandnotizException(string message, Exception? inner = null) : Exception(message, inner);

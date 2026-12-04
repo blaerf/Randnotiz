@@ -14,6 +14,7 @@ public static class PageThumbnail
         using var bitmap = new SKBitmap(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul));
         using var canvas = new SKCanvas(bitmap);
         canvas.Clear(SKColors.White);
+        DrawPaper(canvas, page, scale);
 
         if (renderer.Render(noteId, page, scale) is { } background)
             DrawImage(canvas, background, new SKRect(0, 0, width, height));
@@ -23,6 +24,19 @@ public static class PageThumbnail
         foreach (var layer in InkTools.DrawingLayers(page.Strokes)) DrawLayer(canvas, layer);
         canvas.Flush();
         return new RenderedPage(width, height, bitmap.Bytes);
+    }
+
+    /// <summary>Papiermuster als unterste Ebene, in denselben Formen wie Bildschirm und PDF.</summary>
+    private static void DrawPaper(SKCanvas canvas, NotePage page, double scale)
+    {
+        var paper = PaperDrawing.For(page);
+        var f = (float)scale;
+        using var line = new SKPaint { Color = new SKColor(PaperDrawing.LineArgb), IsAntialias = true, Style = SKPaintStyle.Fill };
+        foreach (var r in paper.Lines)
+            canvas.DrawRect((float)r.X * f, (float)r.Y * f, (float)r.Width * f, (float)r.Height * f, line);
+        using var dot = new SKPaint { Color = new SKColor(PaperDrawing.DotArgb), IsAntialias = true, Style = SKPaintStyle.Fill };
+        foreach (var (x, y) in paper.Dots)
+            canvas.DrawCircle((float)x * f, (float)y * f, (float)PaperDrawing.DotRadius * f, dot);
     }
 
     private static void DrawImage(SKCanvas canvas, RenderedPage picture, SKRect target)

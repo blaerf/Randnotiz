@@ -7,9 +7,10 @@ namespace Randnotiz.Core;
 /// <summary>Aufbau einer Sicherungsdatei. Beschrieben in docs/sicherung.md.</summary>
 internal static partial class BackupFormat
 {
-    /// <summary>Version 2 nur, wenn eine Notiz Striche mit Strichart enthält (ab 0.7.0). Dann lehnt 0.6.1 die Sicherung
-    /// mit „stammt aus einer neueren Version“ ab, statt sie als beschädigt zu melden. Sonst bleibt es bei Version 1.</summary>
-    public const int PlainSchema = 1, SchemaWithStrokeKinds = 2, NewestSchema = SchemaWithStrokeKinds;
+    /// <summary>Version 2, wenn eine Notiz Striche mit Strichart enthält (ab 0.7.0). Version 3, wenn eine Notiz ein Papiermuster
+    /// hat (ab 0.8.0, Notizdatei Version 3). Ältere Programme lehnen die Sicherung dann mit „stammt aus einer neueren Version“ ab,
+    /// statt sie als beschädigt zu melden oder Muster still zu verlieren. Sonst bleibt es bei Version 1.</summary>
+    public const int PlainSchema = 1, SchemaWithStrokeKinds = 2, SchemaWithPaper = 3, NewestSchema = SchemaWithPaper;
     public const string FormatName = "Randnotiz-Sicherung";
     public const string ManifestEntry = "manifest.json", ManifestHashEntry = "manifest.sha256", FoldersEntry = "folders.json";
     public const string NotesPrefix = "notes/";

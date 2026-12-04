@@ -52,7 +52,7 @@ public static class BackupWriter
                 foreach (var (name, data) in store.ReadFiles(id))
                 {
                     entries.Add(Add(archive, $"{BackupFormat.NotesPrefix}{id:N}/{name}", data));
-                    if (name.StartsWith("ink/", StringComparison.Ordinal) && InkSchemaOf(data) > 1) schema = BackupFormat.SchemaWithStrokeKinds;
+                    schema = Math.Max(schema, SchemaFor(name, data));
                 }
             var app = typeof(BackupWriter).Assembly.GetName().Version?.ToString(3) ?? "";
             var manifest = JsonSerializer.SerializeToUtf8Bytes(
@@ -63,9 +63,17 @@ public static class BackupWriter
         file.Flush(flushToDisk: true);
     }
 
-    private static int InkSchemaOf(byte[] inkJson)
+    /// <summary>Welche Sicherungsversion eine Datei der Notiz verlangt.</summary>
+    private static int SchemaFor(string name, byte[] data)
     {
-        using var document = JsonDocument.Parse(inkJson);
+        if (name == "note.json") return SchemaOf(data) >= 3 ? BackupFormat.SchemaWithPaper : BackupFormat.PlainSchema;
+        if (name.StartsWith("ink/", StringComparison.Ordinal)) return SchemaOf(data) > 1 ? BackupFormat.SchemaWithStrokeKinds : BackupFormat.PlainSchema;
+        return BackupFormat.PlainSchema;
+    }
+
+    private static int SchemaOf(byte[] json)
+    {
+        using var document = JsonDocument.Parse(json);
         return document.RootElement.GetProperty("schema").GetInt32();
     }
 

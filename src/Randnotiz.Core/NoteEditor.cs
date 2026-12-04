@@ -101,6 +101,16 @@ public sealed class NoteEditor(Note note)
         return page;
     }
 
+    /// <summary>Ändert das Papiermuster einer Seite. Striche und Objekte bleiben unverändert.
+    /// Kein Undo-Schritt: das Muster lässt sich genauso schnell zurückstellen, und Rückgängig betrifft weiter nur Geschriebenes.</summary>
+    public void SetPaper(NotePage page, PaperPattern paper)
+    {
+        if (page.Paper == paper || page.Background is not null) return;
+        EndErase();
+        page.Paper = paper;
+        Touch(page);
+    }
+
     public void InsertPages(int index, IReadOnlyList<NotePage> pages)
     {
         Note.Pages.InsertRange(index, pages);

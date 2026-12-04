@@ -13,7 +13,9 @@ public sealed class NoteStore(string root)
     private const int PlainInkSchema = 1, InkWithKindsSchema = 2;
     /// <summary>Notizen ohne Objekte behalten Version 1. Version 2 hält ältere Programme davon ab,
     /// die Notiz zu öffnen und dabei die Objekte zu verlieren.</summary>
-    private const int PlainNoteSchema = 1, NoteWithObjectsSchema = 2;
+    /// <summary>Version 3, sobald eine Seite ein Papiermuster hat (ab 0.8.0). 0.7.1 würde das Feld „paper“ sonst überlesen
+    /// und beim nächsten Speichern still verlieren; so meldet es „Unbekannte Dateiversion 3“ und lässt die Dateien in Ruhe.</summary>
+    private const int PlainNoteSchema = 1, NoteWithObjectsSchema = 2, NoteWithPaperSchema = 3;
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -25,7 +27,8 @@ public sealed class NoteStore(string root)
 
     private sealed record NoteFile(int Schema, Guid Id, string Title, DateTimeOffset Created, DateTimeOffset Modified, List<PageFile> Pages);
     private sealed record PageFile(Guid Id, double Width, double Height, PageBackground? Background,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<PageObject>? Objects = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<PageObject>? Objects = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PaperPattern? Paper = null);
     private sealed record InkFile(int Schema, List<StrokeFile> Strokes);
     private sealed record StrokeFile(Guid Id, uint Argb, float Width, float[] Points,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] InkKind Kind = InkKind.Pen);
@@ -54,7 +57,7 @@ public sealed class NoteStore(string root)
             try
             {
                 var n = ReadNoteFile(id);
-                result.Add(new(id, n.Title, n.Modified, n.Pages.Count, null));
+                result.Add(new(id, n.Title, n.Modified, n.Pages.Count, null, n.Pages.Any(p => p.Paper is { Kind: not PaperKind.None } && p.Background is null)));
             }
             catch (Exception e)
             {
@@ -121,7 +124,7 @@ public sealed class NoteStore(string root)
     public Snapshot Capture(Note note, IEnumerable<Guid> dirtyPages)
     {
         var dirty = dirtyPages.ToHashSet();
-        var schema = note.Pages.Any(p => p.Objects.Length > 0) ? NoteWithObjectsSchema : PlainNoteSchema;
+        var schema = NoteSchemaFor(note.Pages);
         var file = new NoteFile(schema, note.Id, note.Title, note.Created, note.Modified,
             [.. note.Pages.Select(ToFile)]);
         return new Snapshot
@@ -210,7 +213,7 @@ public sealed class NoteStore(string root)
     {
         var f = JsonSerializer.Deserialize<NoteFile>(File.ReadAllBytes(Path.Combine(NoteDir(id), "note.json")), Json)
                 ?? throw new InvalidDataException("Leere Notizdatei");
-        CheckSchema(f.Schema, NoteWithObjectsSchema);
+        CheckSchema(f.Schema, NoteWithPaperSchema);
         if (f.Id != id || f.Title is null || f.Pages is null) throw new InvalidDataException("Ungültige Notizdatei");
         return f;
     }
@@ -223,14 +226,24 @@ public sealed class NoteStore(string root)
         CheckSchema(ink.Schema, InkWithKindsSchema);
         var objects = page.Objects ?? [];
         foreach (var pageObject in objects) CheckObject(pageObject);
+        if (page.Paper is { IsValid: false }) throw new InvalidDataException("Ungültiges Papiermuster");
         if (page.Background is { } background) CheckAsset(noteId, background);
         foreach (var pageObject in objects) CheckAsset(noteId, pageObject.Source);
         return new NotePage
         {
             Id = page.Id, Width = page.Width, Height = page.Height, Background = page.Background,
             Objects = [.. objects],
+            Paper = page.Paper ?? PaperPattern.Plain,
             Strokes = [.. ink.Strokes.Select(ToStroke)],
         };
+    }
+
+    /// <summary>Die kleinste Version, die alles in der Notiz kennt; so bleiben alte Notizen Byte für Byte, wie sie waren.</summary>
+    internal static int NoteSchemaFor(IEnumerable<NotePage> pages)
+    {
+        var list = pages.ToList();
+        if (list.Any(p => p.Paper != PaperPattern.Plain)) return NoteWithPaperSchema;
+        return list.Any(p => p.Objects.Length > 0) ? NoteWithObjectsSchema : PlainNoteSchema;
     }
 
     internal static int InkSchemaFor(IEnumerable<InkStroke> strokes)
@@ -253,7 +266,8 @@ public sealed class NoteStore(string root)
     }
 
     private static PageFile ToFile(NotePage page)
-        => new(page.Id, page.Width, page.Height, page.Background, page.Objects.IsEmpty ? null : [.. page.Objects]);
+        => new(page.Id, page.Width, page.Height, page.Background, page.Objects.IsEmpty ? null : [.. page.Objects],
+            page.Paper == PaperPattern.Plain ? null : page.Paper);
 
     private static StrokeFile ToFile(InkStroke s)
     {

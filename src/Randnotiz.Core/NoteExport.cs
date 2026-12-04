@@ -12,7 +12,8 @@ public sealed record ExportResult(IReadOnlyList<string> Created, IReadOnlyList<E
 public static class NoteExport
 {
     /// <summary>Eine gemeinsame PDF: entweder vollständig oder gar nicht.</summary>
-    public static ExportResult Together(NoteStore store, IReadOnlyList<NoteSummary> notes, string path, bool overwrite, CancellationToken stop)
+    /// <param name="withPaper">false: ohne Papiermuster. Gilt für die PDF, nicht für die Notizen.</param>
+    public static ExportResult Together(NoteStore store, IReadOnlyList<NoteSummary> notes, string path, bool overwrite, CancellationToken stop, bool withPaper = true)
     {
         var loaded = new List<Note>();
         foreach (var summary in notes)
@@ -24,7 +25,7 @@ public static class NoteExport
         try
         {
             EnsureOutside(store, path);
-            var pdf = PdfExporter.Build(store, loaded, stop);
+            var pdf = PdfExporter.Build(store, loaded, stop, withPaper);
             stop.ThrowIfCancellationRequested();
             ExportFile.Write(path, pdf, overwrite);
             return new([path], [], false);
@@ -34,7 +35,7 @@ public static class NoteExport
     }
 
     /// <summary>Je Notiz eine PDF. Ein Fehler bei einer Notiz hält die anderen nicht auf.</summary>
-    public static ExportResult Separately(NoteStore store, IReadOnlyList<ExportTarget> targets, Action<int> starting, CancellationToken stop)
+    public static ExportResult Separately(NoteStore store, IReadOnlyList<ExportTarget> targets, Action<int> starting, CancellationToken stop, bool withPaper = true)
     {
         var created = new List<string>();
         var failed = new List<ExportFailure>();
@@ -46,7 +47,7 @@ public static class NoteExport
             {
                 stop.ThrowIfCancellationRequested();
                 EnsureOutside(store, target.Path);
-                var pdf = PdfExporter.Build(store, [LoadForExport(store, target.Note.Id)], stop);
+                var pdf = PdfExporter.Build(store, [LoadForExport(store, target.Note.Id)], stop, withPaper);
                 stop.ThrowIfCancellationRequested();
                 ExportFile.Write(target.Path, pdf, target.Overwrite);
                 created.Add(target.Path);
