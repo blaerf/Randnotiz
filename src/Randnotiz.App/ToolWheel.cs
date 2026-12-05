@@ -442,17 +442,17 @@ public sealed class ToolWheel : FrameworkElement
         return result;
     }
 
-    /// <summary>Stelle von Symbol und Name in einem Werkzeugsegment, durchgerechnet für die breiteste Lage des Namens (ab 0.13.2):
-    /// Der Name sitzt etwas zur senkrechten Mittelachse des Rads hin, wo das schräge Segment waagerecht am breitesten ist; das Symbol 21 DIP darüber
-    /// (obere und seitliche Segmente) bzw. darunter (untere Segmente). So bleiben in den schrägen Segmenten bis 85 DIP für den Namen, seitlich 52.</summary>
+    /// <summary>Stelle von Symbol und Name in einem Werkzeugsegment (ab 0.13.3): Beide bilden eine Gruppe, deren Mitte auf der Mittellinie des
+    /// Segments liegt, bei den schrägen Segmenten 2 DIP außerhalb der Ringmitte (durchgerechnet: dort passen bis 69 DIP Name, seitlich 52).
+    /// Der Name liegt auf der Seite zur Radmitte hin: oben und seitlich unter dem Symbol, unten über dem Symbol. Abstand der Mitten 21 DIP.</summary>
     private static (Point Icon, Point Label) SegmentSpots(double angle)
     {
-        var mid = Spot(angle, (G.ToolInner + G.ToolOuter) / 2);
         var side = Math.Abs(Math.Sin(angle * Math.PI / 180)) > 0.99;
         var lower = !side && Math.Cos(angle * Math.PI / 180) < 0;
-        var dx = side ? 0 : -Math.Sign(Math.Sin(angle * Math.PI / 180)) * 12;
-        var label = new Point(mid.X + dx, mid.Y + (side ? 9 : lower ? -2 : 2));
-        return (new Point(label.X, label.Y + (lower ? 21 : -21)), label);
+        var group = Spot(angle, (G.ToolInner + G.ToolOuter) / 2 + (side ? 0 : 2));
+        return lower
+            ? (new Point(group.X, group.Y + 10.5), new Point(group.X, group.Y - 10.5))
+            : (new Point(group.X, group.Y - 10.5), new Point(group.X, group.Y + 10.5));
     }
 
     /// <summary>Beschriftung einer Stärkenstufe: nur die Zahl, „0,3“ bzw. „12“.</summary>

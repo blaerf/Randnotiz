@@ -59,7 +59,7 @@ public class ToolWheelTests
         Assert.InRange(colorPitch, 44, 50);
         Assert.InRange(widthPitch, 70, 80);
         Assert.InRange(R - WheelGeometry.OuterInner, 44, 50);
-        Assert.InRange(WheelGeometry.ToolOuter - WheelGeometry.ToolInner, 60, 64);
+        Assert.InRange(WheelGeometry.ToolOuter - WheelGeometry.ToolInner, 60, 70);
         Assert.InRange(WheelGeometry.ArcOuter - WheelGeometry.CenterRadius, 28, 32);
         // Keine Farbe liegt im Treffbereich des X.
         var (cx, cy) = WheelGeometry.PointAt(WheelGeometry.CloseAngle, WheelGeometry.OuterMid);

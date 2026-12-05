@@ -16,15 +16,15 @@ public readonly record struct WheelHit(WheelPart Part, int Index = -1, double An
 ///
 ///   Mitte (Radius bis 56): aktuelles Werkzeug und seine Werte; antippen klappt Deckkraft und Stiftdruck auf.
 ///   Bogenregler (56–86): Strichstärke stufenlos, von unten links (−150°) über oben bis unten rechts (+150°).
-///   Werkzeugring (88–150): sechs Segmente zu 60°.
-///   Außenring (150–198): links die neun Farben, rechts fünf Stärkenstufen, oben das X.</summary>
+///   Werkzeugring (88–156): sechs Segmente zu 60°. Ab 0.13.3 außen 6 DIP breiter, damit Symbol und Name auf der Mittellinie Platz haben.
+///   Außenring (156–204): links die neun Farben, rechts fünf Stärkenstufen, oben das X.</summary>
 public static class WheelGeometry
 {
-    public const double Radius = 198;
+    public const double Radius = 204;
     public const double CenterRadius = 56;
     public const double ArcOuter = 86, ArcTrack = 71;
-    public const double ToolInner = 88, ToolOuter = 150;
-    public const double OuterInner = 150, OuterMid = 174;
+    public const double ToolInner = 88, ToolOuter = 156;
+    public const double OuterInner = 156, OuterMid = 180;
     /// <summary>Anfang und Ende des Bogenreglers; unten bleibt eine Lücke von 60°.</summary>
     public const double ArcStart = -150, ArcEnd = 150;
     public const int ToolCount = 6, ColorCount = 9, WidthCount = 5;
