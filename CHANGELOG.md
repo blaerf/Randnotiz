@@ -2,6 +2,16 @@
 
 Jede Version hat einen Abschnitt. Die Pipeline übernimmt ihn als Text des Releases.
 
+## 0.11.0
+
+- Neuer „Whiteboard Mode“: In der geöffneten Notiz oben „Whiteboard Mode“ antippen. Die aktuelle Seite füllt den ganzen Bildschirm, statt der Leisten gibt es nur eine kleine schwebende Leiste
+- Die Leiste hat Stift, Bleistift, Füller und Textmarker mit ihren gewohnten Einstellungen (Pfeil neben jedem Werkzeug) und ein X, das zur normalen Ansicht derselben Seite zurückführt
+- Lasche antippen klappt die Werkzeuge ein und aus; Lasche ziehen verschiebt die Leiste frei über den Bildschirm
+- In Randnähe dockt sie an: oben und unten waagerecht, links und rechts senkrecht. Erneutes Ziehen löst sie wieder
+- Lage, Andockseite und Klappzustand merkt sich das Gerät, auch nach einem Neustart; die App startet weiterhin in der normalen Ansicht
+- Seite, Handschrift, Bilder, PDF-Inhalte und Papiermuster bleiben unverändert; Leiste und Menüs kommen nicht in PDF oder Sicherung
+- Dateiformat unverändert: Mit 0.11.0 bearbeitete Notizen öffnet auch 0.10.0
+
 ## 0.10.0
 
 - Seiten umsortieren: Seite in der Seitenleiste antippen, dann unten „Anfang“, „Hoch“, „Runter“ oder „Ende“
