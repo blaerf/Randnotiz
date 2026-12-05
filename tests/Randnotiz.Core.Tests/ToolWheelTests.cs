@@ -1,0 +1,198 @@
+using static Randnotiz.Core.Tests.TestFiles;
+
+namespace Randnotiz.Core.Tests;
+
+/// <summary>Werkzeugrad im Whiteboard Mode (ab 0.13.0): Aufbau, Platzierung am Bildschirmrand, langer Druck.</summary>
+public class ToolWheelTests
+{
+    private const double W = 1440, H = 960; // Surface Pro 9 bei 200 % in DIP
+    private const double R = WheelGeometry.Radius, M = WheelGeometry.Margin;
+
+    private static WheelHit At(double angle, double radius)
+    {
+        var (x, y) = WheelGeometry.PointAt(angle, radius);
+        return WheelGeometry.HitTest(x, y);
+    }
+
+    [Fact]
+    public void Six_tool_segments_clockwise_from_top_left()
+    {
+        for (var i = 0; i < WheelGeometry.ToolCount; i++)
+        {
+            var mid = (WheelGeometry.ToolInner + WheelGeometry.ToolOuter) / 2;
+            Assert.Equal(new WheelHit(WheelPart.Tool, i), At(WheelGeometry.ToolAngle(i), mid));
+            // Auch nahe den Segmentgrenzen trifft man das richtige Segment.
+            Assert.Equal(new WheelHit(WheelPart.Tool, i), At(WheelGeometry.ToolAngle(i) - 28, mid));
+            Assert.Equal(new WheelHit(WheelPart.Tool, i), At(WheelGeometry.ToolAngle(i) + 28, mid));
+        }
+        Assert.Equal((int)WheelTool.Pen, At(330, 120).Index);
+        Assert.Equal((int)WheelTool.Lasso, At(270, 120).Index);
+        Assert.Equal((int)WheelTool.Eraser, At(210, 120).Index);
+    }
+
+    [Fact]
+    public void Center_arc_colors_widths_and_close()
+    {
+        Assert.Equal(WheelPart.Center, WheelGeometry.HitTest(0, 0).Part);
+        Assert.Equal(WheelPart.Center, At(123, WheelGeometry.CenterRadius - 1).Part);
+        Assert.Equal(WheelPart.Arc, At(0, WheelGeometry.ArcTrack).Part);
+        Assert.Equal(WheelPart.Arc, At(-149, WheelGeometry.ArcTrack).Part);
+        Assert.Equal(WheelPart.Ring, At(180, WheelGeometry.ArcTrack).Part); // Lücke unten
+        for (var i = 0; i < WheelGeometry.ColorCount; i++)
+            Assert.Equal(new WheelHit(WheelPart.Color, i), At(WheelGeometry.ColorAngle(i), WheelGeometry.OuterMid));
+        for (var i = 0; i < WheelGeometry.WidthCount; i++)
+            Assert.Equal(new WheelHit(WheelPart.Width, i), At(WheelGeometry.WidthAngle(i), WheelGeometry.OuterMid));
+        Assert.Equal(WheelPart.Close, At(0, WheelGeometry.OuterMid).Part);
+        Assert.Equal(WheelPart.Ring, At(180, WheelGeometry.OuterMid).Part);
+        Assert.Equal(WheelPart.Outside, At(45, R + 1).Part);
+    }
+
+    [Fact]
+    public void Targets_are_big_enough_for_the_pen()
+    {
+        // Abstand benachbarter Ziele auf dem Außenring und Dicke der Ringe in DIP (9 mm ≈ 47 DIP auf dem Surface Pro 9 bei 200 %)
+        var colorPitch = 2 * Math.PI * WheelGeometry.OuterMid * WheelGeometry.ColorStep / 360;
+        var widthPitch = 2 * Math.PI * WheelGeometry.OuterMid * WheelGeometry.WidthStep / 360;
+        Assert.InRange(colorPitch, 44, 50);
+        Assert.InRange(widthPitch, 70, 80);
+        Assert.InRange(R - WheelGeometry.OuterInner, 44, 50);
+        Assert.InRange(WheelGeometry.ToolOuter - WheelGeometry.ToolInner, 60, 64);
+        Assert.InRange(WheelGeometry.ArcOuter - WheelGeometry.CenterRadius, 28, 32);
+        // Keine Farbe liegt im Treffbereich des X.
+        var (cx, cy) = WheelGeometry.PointAt(WheelGeometry.CloseAngle, WheelGeometry.OuterMid);
+        for (var i = 0; i < WheelGeometry.ColorCount; i++)
+        {
+            var (x, y) = WheelGeometry.PointAt(WheelGeometry.ColorAngle(i), WheelGeometry.OuterMid);
+            Assert.True(Math.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) > WheelGeometry.CloseHitRadius + 20);
+        }
+    }
+
+    [Theory]
+    [InlineData(InkKind.Pen)]
+    [InlineData(InkKind.Pencil)]
+    [InlineData(InkKind.Fountain)]
+    [InlineData(InkKind.Highlighter)]
+    public void Arc_covers_the_whole_range_in_tenth_millimetres(InkKind kind)
+    {
+        var range = ToolSettings.Ranges[kind];
+        Assert.Equal(range.MinWidthMm, WheelGeometry.WidthAtArc(kind, WheelGeometry.ArcStart));
+        Assert.Equal(range.MaxWidthMm, WheelGeometry.WidthAtArc(kind, WheelGeometry.ArcEnd));
+        // In der Lücke unten bleibt der Regler am näheren Ende.
+        Assert.Equal(range.MinWidthMm, WheelGeometry.WidthAtArc(kind, 200));
+        Assert.Equal(range.MaxWidthMm, WheelGeometry.WidthAtArc(kind, 170));
+        for (var width = range.MinWidthMm; width <= range.MaxWidthMm; width = Math.Round(width + 0.1, 1))
+            Assert.Equal(width, WheelGeometry.WidthAtArc(kind, WheelGeometry.ArcAngleForWidth(kind, width)));
+        var steps = WheelGeometry.WidthSteps(kind);
+        Assert.Equal(WheelGeometry.WidthCount, steps.Count);
+        Assert.Contains(range.Default.WidthMm, steps);
+        Assert.All(steps, s => Assert.InRange(s, range.MinWidthMm, range.MaxWidthMm));
+        Assert.Equal(steps.Order(), steps);
+    }
+
+    [Fact]
+    public void Wheel_stays_where_called_in_the_middle()
+        => Assert.Equal(new WheelPlacement(700, 480, 1), WheelGeometry.Place(700, 480, W, H));
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(W, 0)]
+    [InlineData(0, H)]
+    [InlineData(W, H)]
+    [InlineData(W / 2, 3)]
+    [InlineData(W / 2, H - 3)]
+    [InlineData(3, H / 2)]
+    [InlineData(W - 3, H / 2)]
+    public void Near_edges_and_corners_the_whole_wheel_stays_on_screen(double x, double y)
+    {
+        foreach (var (w, h) in new[] { (W, H), (H, W), (1280.0, 800.0), (1920.0, 1280.0) })
+        {
+            var p = WheelGeometry.Place(x * w / W, y * h / H, w, h);
+            Assert.Equal(1, p.Scale);
+            Assert.InRange(p.CenterX - R, M - 1e-9, double.MaxValue);
+            Assert.InRange(p.CenterY - R, M - 1e-9, double.MaxValue);
+            Assert.InRange(p.CenterX + R, 0, w - M + 1e-9);
+            Assert.InRange(p.CenterY + R, 0, h - M + 1e-9);
+            // Nur so weit verschoben wie nötig: die Achse ohne Randnähe bleibt.
+            if (x == W / 2) Assert.Equal(w / 2, p.CenterX);
+            if (y == H / 2) Assert.Equal(h / 2, p.CenterY);
+            var (left, top) = WheelGeometry.PlacePanel(p, 330, 230, w, h);
+            Assert.InRange(left, M, w - M - 330);
+            Assert.InRange(top, M, h - M - 230);
+            Assert.True(left >= p.CenterX + R || left + 330 <= p.CenterX - R || top >= p.CenterY + R || top + 230 <= p.CenterY - R,
+                $"Feld neben dem Rad ({left}, {top}) bei {w} × {h}");
+        }
+    }
+
+    [Fact]
+    public void On_a_tiny_screen_the_wheel_shrinks_to_fit()
+    {
+        var p = WheelGeometry.Place(10, 10, 300, 600);
+        Assert.Equal((300 - 2 * M) / (2 * R), p.Scale, 6);
+        Assert.Equal(150, p.CenterX, 6);
+        Assert.InRange(p.CenterY - R * p.Scale, M - 1e-9, 600);
+    }
+
+    [Fact]
+    public void Panel_goes_right_then_left()
+    {
+        Assert.Equal(700 + R + WheelGeometry.PanelGap, WheelGeometry.PlacePanel(new(700, 480, 1), 330, 230, W, H).Left);
+        Assert.Equal(W - M - R - R - WheelGeometry.PanelGap - 330, WheelGeometry.PlacePanel(WheelGeometry.Place(W, 480, W, H), 330, 230, W, H).Left);
+    }
+
+    [Fact]
+    public void Long_press_needs_a_still_pen()
+    {
+        var hold = new PressAndHold();
+        Assert.False(hold.Armed);
+        hold.Start(100, 100);
+        Assert.True(hold.Move(103, 104)); // 5 DIP: Zittern
+        Assert.True(hold.Move(100 + PressAndHold.Tolerance, 100));
+        Assert.False(hold.Move(100 + PressAndHold.Tolerance + 0.1, 100));
+        // Einmal weiter bewegt bleibt der Kontakt ein Strich, auch zurück am Anfang.
+        Assert.False(hold.Move(100, 100));
+        hold.Start(5, 5);
+        Assert.True(hold.Armed);
+        hold.Stop();
+        Assert.False(hold.Armed);
+        Assert.Equal(600, PressAndHold.HoldTime.TotalMilliseconds);
+    }
+
+    [Fact]
+    public void Cancelled_erase_restores_the_exact_strokes_without_undo_step()
+    {
+        var note = new Note { Pages = { new NotePage() } };
+        var editor = new NoteEditor(note);
+        var page = note.Pages[0];
+        editor.AddStroke(page, Line(0, 50, 200, 50, 2));
+        var before = page.Strokes;
+        var changes = 0;
+        editor.Changed += _ => changes++;
+        editor.BeginErase(page);
+        Assert.True(editor.Erase(new(100, 50, .5f), new(100, 50, .5f), 9));
+        Assert.NotEqual(before, page.Strokes);
+        editor.CancelGestures();
+        Assert.Equal(before, page.Strokes);
+        Assert.True(changes >= 2);
+        editor.EndErase(); // nichts mehr offen
+        Assert.Same(page, editor.Undo()); // nur das Hinzufügen
+        Assert.Empty(page.Strokes);
+        Assert.False(editor.CanUndo);
+    }
+
+    [Fact]
+    public void Cancelled_move_puts_the_strokes_back_without_undo_step()
+    {
+        var note = new Note { Pages = { new NotePage() } };
+        var editor = new NoteEditor(note);
+        var page = note.Pages[0];
+        editor.AddStroke(page, Line(100, 100, 200, 100, 2));
+        var before = page.Strokes;
+        editor.BeginMove(page, [before[0].Id]);
+        editor.Move(0.4, 0.3);
+        editor.CancelGestures();
+        editor.EndMove();
+        Assert.Equal(before, page.Strokes);
+        editor.Undo();
+        Assert.False(editor.CanUndo);
+    }
+}

@@ -1,0 +1,190 @@
+namespace Randnotiz.Core;
+
+/// <summary>Die sechs Werkzeuge im Werkzeugrad des Whiteboard Mode (ab 0.13.0), im Uhrzeigersinn ab oben links.
+/// Belegung vom Nutzer am 05.12.2026 festgelegt.</summary>
+public enum WheelTool { Pen, Pencil, Fountain, Highlighter, Eraser, Lasso }
+
+/// <summary>Teile des Werkzeugrads, von innen nach außen.</summary>
+public enum WheelPart { Outside, Center, Arc, Tool, Color, Width, Close, Ring }
+
+/// <summary>Was an einer Stelle des Rads liegt. Index: Werkzeug, Farbe oder Stärkenstufe; Angle: Winkel (für den Bogenregler).</summary>
+public readonly record struct WheelHit(WheelPart Part, int Index = -1, double Angle = 0);
+
+/// <summary>Aufbau des Werkzeugrads in DIP, ohne Oberfläche, damit die Maße getestet werden können.
+/// Winkel in Grad: 0 ist oben, es geht im Uhrzeigersinn. Abstände gelten für Maßstab 1; das Rad wird nur verkleinert,
+/// wenn der Bildschirm kleiner ist als das Rad.
+///
+///   Mitte (Radius bis 56): aktuelles Werkzeug und seine Werte; antippen klappt Deckkraft und Stiftdruck auf.
+///   Bogenregler (56–86): Strichstärke stufenlos, von unten links (−150°) über oben bis unten rechts (+150°).
+///   Werkzeugring (88–150): sechs Segmente zu 60°.
+///   Außenring (150–198): links die neun Farben, rechts fünf Stärkenstufen, oben das X.</summary>
+public static class WheelGeometry
+{
+    public const double Radius = 198;
+    public const double CenterRadius = 56;
+    public const double ArcOuter = 86, ArcTrack = 71;
+    public const double ToolInner = 88, ToolOuter = 150;
+    public const double OuterInner = 150, OuterMid = 174;
+    /// <summary>Anfang und Ende des Bogenreglers; unten bleibt eine Lücke von 60°.</summary>
+    public const double ArcStart = -150, ArcEnd = 150;
+    public const int ToolCount = 6, ColorCount = 9, WidthCount = 5;
+    /// <summary>Farben von unten links (210°) bis oben links (330°), 15° auseinander (auf dem Außenring rund 45 DIP).</summary>
+    public const double ColorFirst = 210, ColorStep = 15;
+    /// <summary>Stärkenstufen von rechts oben (40°) bis rechts unten (140°), 25° auseinander (rund 76 DIP).</summary>
+    public const double WidthFirst = 40, WidthStep = 25;
+    /// <summary>Das X sitzt oben auf dem Außenring; so weit (DIP) um seine Mitte zählt ein Tipp.</summary>
+    public const double CloseAngle = 0, CloseHitRadius = 26;
+    /// <summary>Mindestabstand des Rads und des Felds daneben zum Bildschirmrand.</summary>
+    public const double Margin = 8;
+    /// <summary>Abstand zwischen Rad und Feld für Deckkraft und Stiftdruck.</summary>
+    public const double PanelGap = 12;
+
+    /// <summary>Winkel eines Punkts relativ zur Mitte, 0 bis unter 360.</summary>
+    public static double AngleOf(double dx, double dy)
+    {
+        var angle = Math.Atan2(dx, -dy) * 180 / Math.PI;
+        return angle < 0 ? angle + 360 : angle;
+    }
+
+    public static (double X, double Y) PointAt(double angle, double radius)
+    {
+        var rad = angle * Math.PI / 180;
+        return (Math.Sin(rad) * radius, -Math.Cos(rad) * radius);
+    }
+
+    /// <summary>Mitte des Segments: Stift −30° (oben links), Bleistift 30°, Füller 90°, Textmarker 150°, Radierer 210°, Auswählen 270°.</summary>
+    public static double ToolAngle(int index) => Normalize(-30 + 60 * index);
+
+    public static double ColorAngle(int index) => ColorFirst + index * ColorStep;
+    public static double WidthAngle(int index) => WidthFirst + index * WidthStep;
+
+    /// <summary>Was liegt an der Stelle (dx, dy) relativ zur Mitte? Erwartet Maßstab 1.</summary>
+    public static WheelHit HitTest(double dx, double dy)
+    {
+        var r = Math.Sqrt(dx * dx + dy * dy);
+        var angle = AngleOf(dx, dy);
+        if (r > Radius) return new(WheelPart.Outside);
+        if (r <= CenterRadius) return new(WheelPart.Center);
+        if (r <= ArcOuter)
+            return InArcGap(angle) ? new(WheelPart.Ring) : new(WheelPart.Arc, Angle: angle);
+        if (r <= ToolInner) return new(WheelPart.Ring);
+        if (r <= ToolOuter) return new(WheelPart.Tool, (int)(Normalize(angle + 60) / 60) % ToolCount);
+        var (cx, cy) = PointAt(CloseAngle, OuterMid);
+        if (Math.Sqrt((dx - cx) * (dx - cx) + (dy - cy) * (dy - cy)) <= CloseHitRadius) return new(WheelPart.Close);
+        for (var i = 0; i < ColorCount; i++)
+            if (Math.Abs(Difference(angle, ColorAngle(i))) <= ColorStep / 2) return new(WheelPart.Color, i);
+        for (var i = 0; i < WidthCount; i++)
+            if (Math.Abs(Difference(angle, WidthAngle(i))) <= WidthStep / 2) return new(WheelPart.Width, i);
+        return new(WheelPart.Ring);
+    }
+
+    /// <summary>Der Bogenregler hat unten eine Lücke; dort liegt nichts.</summary>
+    public static bool InArcGap(double angle)
+    {
+        var signed = Signed(angle);
+        return signed > ArcEnd || signed < ArcStart;
+    }
+
+    /// <summary>Anteil 0 bis 1 entlang des Bogens. Beim Ziehen über die Lücke hinaus bleibt der Regler am näheren Ende stehen.</summary>
+    public static double ArcFraction(double angle)
+        => (Math.Clamp(Signed(angle), ArcStart, ArcEnd) - ArcStart) / (ArcEnd - ArcStart);
+
+    public static double ArcAngle(double fraction) => Normalize(ArcStart + Math.Clamp(fraction, 0, 1) * (ArcEnd - ArcStart));
+
+    /// <summary>Strichstärke am Winkel des Bogenreglers, linear über den Bereich des Werkzeugs, in 0,1-mm-Schritten wie der bisherige Regler.</summary>
+    public static double WidthAtArc(InkKind kind, double angle)
+    {
+        var range = ToolSettings.Ranges[kind];
+        var width = range.MinWidthMm + ArcFraction(angle) * (range.MaxWidthMm - range.MinWidthMm);
+        return Math.Clamp(Math.Round(width, 1), range.MinWidthMm, range.MaxWidthMm);
+    }
+
+    public static double ArcAngleForWidth(InkKind kind, double widthMm)
+    {
+        var range = ToolSettings.Ranges[kind];
+        return ArcAngle((widthMm - range.MinWidthMm) / (range.MaxWidthMm - range.MinWidthMm));
+    }
+
+    /// <summary>Fünf feste Stärken je Werkzeug zum direkten Antippen. Die Startwerte der Werkzeuge sind jeweils dabei.</summary>
+    public static IReadOnlyList<double> WidthSteps(InkKind kind) => kind switch
+    {
+        InkKind.Pencil => [0.2, 0.3, 0.5, 1.0, 2.0],
+        InkKind.Fountain => [0.5, 1.0, 1.5, 2.5, 4.0],
+        InkKind.Highlighter => [3, 5, 7, 9, 12],
+        _ => [0.3, 0.5, 1.0, 2.0, 3.5],
+    };
+
+    /// <summary>Wo das Rad erscheint: möglichst mit der Mitte am Aufrufort, aber immer ganz auf dem Bildschirm (mit Rand).
+    /// Ist der Bildschirm kleiner als das Rad, wird es so weit verkleinert, dass es passt.</summary>
+    public static WheelPlacement Place(double x, double y, double screenWidth, double screenHeight)
+    {
+        var scale = Math.Min(1, Math.Min(screenWidth - 2 * Margin, screenHeight - 2 * Margin) / (2 * Radius));
+        scale = Math.Max(scale, 0.1);
+        var r = Radius * scale;
+        return new(Keep(x, r, screenWidth), Keep(y, r, screenHeight), scale);
+    }
+
+    /// <summary>Feld für Deckkraft und Stiftdruck neben dem Rad: rechts, sonst links, sonst darunter, sonst darüber;
+    /// passt es nirgends daneben, liegt es unten über dem Rad. Immer ganz auf dem Bildschirm.</summary>
+    public static (double Left, double Top) PlacePanel(WheelPlacement wheel, double width, double height, double screenWidth, double screenHeight)
+    {
+        var r = Radius * wheel.Scale;
+        var top = Math.Clamp(wheel.CenterY - height / 2, Margin, Math.Max(Margin, screenHeight - Margin - height));
+        var left = Math.Clamp(wheel.CenterX - width / 2, Margin, Math.Max(Margin, screenWidth - Margin - width));
+        if (wheel.CenterX + r + PanelGap + width <= screenWidth - Margin) return (wheel.CenterX + r + PanelGap, top);
+        if (wheel.CenterX - r - PanelGap - width >= Margin) return (wheel.CenterX - r - PanelGap - width, top);
+        if (wheel.CenterY + r + PanelGap + height <= screenHeight - Margin) return (left, wheel.CenterY + r + PanelGap);
+        if (wheel.CenterY - r - PanelGap - height >= Margin) return (left, wheel.CenterY - r - PanelGap - height);
+        return (left, Math.Max(Margin, screenHeight - Margin - height));
+    }
+
+    private static double Keep(double value, double r, double screen)
+        => screen - 2 * Margin < 2 * r ? screen / 2 : Math.Clamp(value, Margin + r, screen - Margin - r);
+
+    private static double Normalize(double angle) => (angle % 360 + 360) % 360;
+
+    /// <summary>Winkel zwischen −180 und 180.</summary>
+    private static double Signed(double angle)
+    {
+        var a = Normalize(angle);
+        return a > 180 ? a - 360 : a;
+    }
+
+    private static double Difference(double a, double b) => Signed(a - b);
+}
+
+/// <summary>Mitte des Rads auf dem Bildschirm und sein Maßstab (1 = volle Größe).</summary>
+public readonly record struct WheelPlacement(double CenterX, double CenterY, double Scale);
+
+/// <summary>Erkennt den langen Druck mit der Stiftspitze, der das Werkzeugrad öffnet.
+/// Der Stift muss <see cref="HoldTime"/> lang aufliegen und darf sich dabei nie weiter als <see cref="Tolerance"/>
+/// vom Aufsetzpunkt entfernen. Hat er sich einmal weiter bewegt, ist der Kontakt ein Strich und bleibt es,
+/// auch wenn er danach still steht.</summary>
+public sealed class PressAndHold
+{
+    /// <summary>600 ms: deutlich länger als ein Punkt oder der Anfang eines Strichs, kürzer als das Rechtsklick-Halten von Windows.</summary>
+    public static readonly TimeSpan HoldTime = TimeSpan.FromMilliseconds(600);
+
+    /// <summary>6 DIP, auf dem Surface Pro 9 bei 200 % rund 1,1 mm. Ein still gehaltener Stift zittert weniger,
+    /// ein beginnender Strich ist nach wenigen Millisekunden weiter.</summary>
+    public const double Tolerance = 6;
+
+    private double _x, _y;
+
+    public bool Armed { get; private set; }
+
+    public void Start(double x, double y)
+    {
+        (_x, _y) = (x, y);
+        Armed = true;
+    }
+
+    /// <summary>Liefert, ob der Kontakt noch ein möglicher langer Druck ist.</summary>
+    public bool Move(double x, double y)
+    {
+        if (Armed && (x - _x) * (x - _x) + (y - _y) * (y - _y) > Tolerance * Tolerance) Armed = false;
+        return Armed;
+    }
+
+    public void Stop() => Armed = false;
+}

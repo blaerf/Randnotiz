@@ -146,6 +146,29 @@ public sealed class NoteEditor(Note note)
         EndMove();
     }
 
+    /// <summary>Bricht Radieren oder Verschieben ab, als hätte es nie begonnen: Die Striche sind wieder genau die von vorher,
+    /// und es entsteht kein Undo-Schritt. Für den langen Druck, der im Whiteboard Mode das Werkzeugrad öffnet (ab 0.13.0).</summary>
+    public void CancelGestures()
+    {
+        if (_erase is { } erase)
+        {
+            _erase = null;
+            Restore(erase.Page, erase.Before);
+        }
+        if (_move is { } move)
+        {
+            _move = null;
+            Restore(move.Page, move.Before);
+        }
+    }
+
+    private void Restore(NotePage page, ImmutableArray<InkStroke> before)
+    {
+        if (page.Strokes == before) return;
+        page.Strokes = before;
+        Touch(page);
+    }
+
     public void BeginErase(NotePage page)
     {
         EndGestures();
