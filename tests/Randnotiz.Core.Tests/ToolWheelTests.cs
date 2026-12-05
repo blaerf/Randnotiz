@@ -140,21 +140,46 @@ public class ToolWheelTests
     }
 
     [Fact]
-    public void Long_press_needs_a_still_pen()
+    public void Long_press_allows_landing_slip_and_tremor()
     {
         var hold = new PressAndHold();
         Assert.False(hold.Armed);
-        hold.Start(100, 100);
-        Assert.True(hold.Move(103, 104)); // 5 DIP: Zittern
-        Assert.True(hold.Move(100 + PressAndHold.Tolerance, 100));
-        Assert.False(hold.Move(100 + PressAndHold.Tolerance + 0.1, 100));
-        // Einmal weiter bewegt bleibt der Kontakt ein Strich, auch zurück am Anfang.
-        Assert.False(hold.Move(100, 100));
-        hold.Start(5, 5);
-        Assert.True(hold.Armed);
+        hold.Start(100, 100, 0);
+        // Rutscher beim Aufsetzen (wie gemessen: in den ersten 50 ms bis gut 10 DIP)
+        Assert.True(hold.Move(106, 108, 40));
+        Assert.True(hold.Move(108, 109, 90));
+        // Ruhelage ist der erste Punkt nach der Aufsetzphase; Zittern bis zur Toleranz bleibt ein langer Druck
+        Assert.True(hold.Move(109, 109, 110));
+        Assert.True(hold.Move(109 - 5, 109 - 2, 300));
+        Assert.True(hold.Move(109, 100 + 1, 450)); // 8 DIP von der Ruhelage
+        Assert.False(hold.Move(109 + 3, 109 + PressAndHold.Tolerance, 480));
+        // Einmal überschritten bleibt der Kontakt ein Strich, auch zurück an der Ruhelage
+        Assert.False(hold.Move(109, 109, 490));
+    }
+
+    [Fact]
+    public void Short_stroke_then_pause_stays_a_stroke()
+    {
+        var hold = new PressAndHold();
+        // Gemessen (#64): 15 DIP in 190 ms, dann still – kein Rad
+        hold.Start(0, 0, 0);
+        Assert.True(hold.Move(7, 4, 94));
+        Assert.True(hold.Move(10, 1, 141));
+        Assert.True(hold.Move(14, -3, 188));
+        Assert.False(hold.Move(15, -4, 422)); // 15,5 DIP vom Aufsetzpunkt
+        // Gemessen (#78): stetig wandernd – kein Rad
+        hold.Start(0, 0, 0);
+        Assert.True(hold.Move(-1, 3, 141));
+        Assert.True(hold.Move(6, 3, 234));
+        Assert.False(hold.Move(10 + 2, 8, 281));
+        // Schneller Strich: sofort vorbei
+        hold.Start(0, 0, 0);
+        Assert.False(hold.Move(PressAndHold.Limit + 1, 0, 20));
+        hold.Start(0, 0, 0);
         hold.Stop();
         Assert.False(hold.Armed);
         Assert.Equal(600, PressAndHold.HoldTime.TotalMilliseconds);
+        Assert.Equal(100, PressAndHold.Settle.TotalMilliseconds);
     }
 
     [Fact]

@@ -156,35 +156,49 @@ public static class WheelGeometry
 /// <summary>Mitte des Rads auf dem Bildschirm und sein Maßstab (1 = volle Größe).</summary>
 public readonly record struct WheelPlacement(double CenterX, double CenterY, double Scale);
 
-/// <summary>Erkennt den langen Druck mit der Stiftspitze, der das Werkzeugrad öffnet.
-/// Der Stift muss <see cref="HoldTime"/> lang aufliegen und darf sich dabei nie weiter als <see cref="Tolerance"/>
-/// vom Aufsetzpunkt entfernen. Hat er sich einmal weiter bewegt, ist der Kontakt ein Strich und bleibt es,
-/// auch wenn er danach still steht.</summary>
+/// <summary>Erkennt den langen Druck mit der Stiftspitze, der das Werkzeugrad öffnet. Werte ab 0.13.1 aus der Messung des Nutzers
+/// auf dem Surface Pro 9 vom 05.12.2026 (36 Halteversuche, 30 Schreibkontakte, siehe docs/whiteboard.md):
+/// Beim Aufsetzen rutscht die Spitze kurz, danach liegt sie sehr ruhig. Ein kurzer Strich mit anschließender Denkpause wandert dagegen weiter.
+///   - Der Stift darf sich während der ganzen Haltezeit höchstens <see cref="Limit"/> vom Aufsetzpunkt entfernen (Rutscher ja, kurzer Strich nein).
+///   - Nach der Aufsetzphase (<see cref="Settle"/>) ist der erste Punkt die Ruhelage; davon höchstens <see cref="Tolerance"/> (Zittern).
+///   - Beides <see cref="HoldTime"/> lang.
+/// Hat der Stift eine Grenze einmal überschritten, ist der Kontakt ein Strich und bleibt es, auch wenn er danach still steht.</summary>
 public sealed class PressAndHold
 {
-    /// <summary>600 ms: deutlich länger als ein Punkt oder der Anfang eines Strichs, kürzer als das Rechtsklick-Halten von Windows.</summary>
     public static readonly TimeSpan HoldTime = TimeSpan.FromMilliseconds(600);
+    public static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(100);
+    /// <summary>15 DIP vom Aufsetzpunkt (Surface Pro 9: bei 150 % rund 2,1 mm, bei 200 % rund 2,9 mm).</summary>
+    public const double Limit = 15;
+    /// <summary>10 DIP um die Ruhelage (bei 150 % rund 1,4 mm, bei 200 % rund 1,9 mm).</summary>
+    public const double Tolerance = 10;
 
-    /// <summary>6 DIP, auf dem Surface Pro 9 bei 200 % rund 1,1 mm. Ein still gehaltener Stift zittert weniger,
-    /// ein beginnender Strich ist nach wenigen Millisekunden weiter.</summary>
-    public const double Tolerance = 6;
-
-    private double _x, _y;
+    private double _x, _y, _start;
+    private (double X, double Y)? _rest;
 
     public bool Armed { get; private set; }
 
-    public void Start(double x, double y)
+    /// <param name="ms">Zeitpunkt in Millisekunden (beliebiger, gleichbleibender Ursprung).</param>
+    public void Start(double x, double y, double ms)
     {
-        (_x, _y) = (x, y);
+        (_x, _y, _start) = (x, y, ms);
+        _rest = null;
         Armed = true;
     }
 
     /// <summary>Liefert, ob der Kontakt noch ein möglicher langer Druck ist.</summary>
-    public bool Move(double x, double y)
+    public bool Move(double x, double y, double ms)
     {
-        if (Armed && (x - _x) * (x - _x) + (y - _y) * (y - _y) > Tolerance * Tolerance) Armed = false;
+        if (!Armed) return false;
+        if (Distance(x, y, _x, _y) > Limit) Armed = false;
+        else if (ms - _start >= Settle.TotalMilliseconds)
+        {
+            _rest ??= (x, y);
+            if (Distance(x, y, _rest.Value.X, _rest.Value.Y) > Tolerance) Armed = false;
+        }
         return Armed;
     }
 
     public void Stop() => Armed = false;
+
+    private static double Distance(double x0, double y0, double x1, double y1) => Math.Sqrt((x0 - x1) * (x0 - x1) + (y0 - y1) * (y0 - y1));
 }

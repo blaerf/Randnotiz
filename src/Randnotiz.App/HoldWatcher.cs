@@ -5,7 +5,7 @@ using Randnotiz.Core;
 namespace Randnotiz.App;
 
 /// <summary>Uhr zu <see cref="PressAndHold"/>: meldet <see cref="Held"/>, wenn der Stift seit dem Aufsetzen
-/// <see cref="PressAndHold.HoldTime"/> lang aufliegt und sich nie weiter als <see cref="PressAndHold.Tolerance"/> bewegt hat.
+/// <see cref="PressAndHold.HoldTime"/> lang aufliegt und dabei innerhalb der Grenzen von <see cref="PressAndHold"/> geblieben ist.
 /// Die Uhr läuft mit niedriger Vorrangstufe: Schon eingetroffene Stiftbewegungen werden vorher ausgewertet,
 /// ein Strich kann also nicht nachträglich als langer Druck gelten.</summary>
 public sealed class HoldWatcher
@@ -24,15 +24,16 @@ public sealed class HoldWatcher
     public void Start(Point at)
     {
         _at = at;
-        _hold.Start(at.X, at.Y);
+        _hold.Start(at.X, at.Y, Environment.TickCount64);
         _timer.Stop();
         _timer.Start();
     }
 
     public void Move(IEnumerable<Point> points)
     {
+        var now = Environment.TickCount64;
         foreach (var p in points)
-            if (!_hold.Move(p.X, p.Y))
+            if (!_hold.Move(p.X, p.Y, now))
             {
                 Stop();
                 return;

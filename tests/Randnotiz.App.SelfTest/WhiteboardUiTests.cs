@@ -241,6 +241,35 @@ internal static class WhiteboardUiTests
         await Settle();
         Check(page.Strokes.Length == n + 5 && !editor.IsWheelOpen, "zögerlicher Strichanfang, dann Pause: Strich, kein Rad");
 
+        // Ab 0.13.1 (gemessen auf dem Surface): Rutscher beim Aufsetzen (10 DIP) und Zittern um die Ruhelage (±5 DIP) öffnen das Rad
+        var before131 = page.Strokes;
+        p = pen.Position(surface, new Point(500, 800));
+        pen.Hover(p); pen.Down(p); pen.PressMessage(p);
+        pen.Move(pen.Position(surface, new Point(505, 805)));
+        pen.Move(pen.Position(surface, new Point(507, 807)));
+        await Task.Delay(150);
+        for (var i = 0; i < 6; i++)
+        {
+            pen.Move(pen.Position(surface, new Point(507 + (i % 2 == 0 ? 4 : -4), 807 + (i % 3 - 1) * 3)));
+            await Task.Delay(80);
+        }
+        await Task.Delay(300);
+        Check(editor.IsWheelOpen, "Rutscher beim Aufsetzen und Zittern beim Halten: Rad öffnet");
+        pen.Up(p); pen.LeaveRange();
+        await Settle();
+        Check(page.Strokes == before131, "dabei kein Strich");
+        TapOutside(pen, editor, new Point(60, 60));
+
+        // Kurzer Strich (4 mm), dann 1,2 s Denkpause mit aufgesetztem Stift: bleibt ein Strich (Rückmeldung zu 0.13.1-rc1)
+        var beforePause = page.Strokes.Length;
+        p = pen.Position(surface, new Point(300, 950));
+        pen.Hover(p); pen.Down(p); pen.PressMessage(p);
+        for (var x = 303; x <= 321; x += 3) { pen.Move(pen.Position(surface, new Point(x, 950))); await Task.Delay(25); }
+        await Task.Delay(1200);
+        pen.Up(pen.Position(surface, new Point(321, 950))); pen.LeaveRange();
+        await Settle();
+        Check(!editor.IsWheelOpen && page.Strokes.Length == beforePause + 1, "kurzer Strich, dann Pause mit aufgesetztem Stift: Strich, kein Rad");
+
         // Zittern innerhalb der Toleranz während des Haltens: Rad
         var strokes = page.Strokes;
         p = pen.Position(surface, new Point(400, 600));
