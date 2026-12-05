@@ -66,6 +66,14 @@ public static class Program
                 app.Shutdown();
                 return;
             }
+            if (args.Length > 1 && args[1] == "whiteboard")
+            {
+                // Whiteboard Mode; braucht einen Fenstermanager (wine-lauf.sh startet Openbox) und läuft deshalb immer als eigener Lauf
+                try { await WhiteboardUiTests.Run(_out); Check(_unhandled.Count == 0, "kein unbehandelter Fehler: " + string.Join(" | ", _unhandled.Select(x => x.Message))); code = 0; Console.WriteLine("SELFTEST OK"); }
+                catch (Exception e) { Console.WriteLine("SELFTEST FEHLER\n" + e + "\nUnbehandelt: " + string.Join("\n", _unhandled)); }
+                app.Shutdown();
+                return;
+            }
             if (args.Length > 1 && args[1] == "rahmen")
             {
                 // Schneller Lauf nur für die Rahmen-Prüfung
@@ -294,6 +302,16 @@ public static class Program
     }
 
     internal static void Shot(Window w, string name) => Shot((FrameworkElement)w.Content, name);
+
+    /// <summary>Foto des ganzen X-Bildschirms samt Menüs (eigene Fenster). Macht wine-lauf.sh von außen; läuft der Test
+    /// ohne diesen Helfer, gibt es nach kurzer Wartezeit eben kein Foto.</summary>
+    internal static async Task ScreenPhoto(string name)
+    {
+        var request = Path.Combine(_out, name + ".foto-bitte");
+        File.WriteAllText(request, "");
+        for (var i = 0; i < 40 && File.Exists(request); i++) await Task.Delay(100);
+        if (File.Exists(request)) { File.Delete(request); Console.WriteLine("    (kein Bildschirmfoto: " + name + ")"); }
+    }
 
     internal static void Shot(FrameworkElement root, string name)
     {

@@ -48,19 +48,26 @@ public partial class EditorView : UserControl
     /// <summary>Seite und Maßstab, für die der Hintergrund schon gezeichnet ist.</summary>
     private (NotePage Page, double Scale)? _drawnBackground;
     private bool _closed, _saveFailed, _updatingPageList;
+    /// <summary>Gemerkte Lage der schwebenden Leiste; gehört wie die Werkzeuge zum Gerät.</summary>
+    private readonly WhiteboardSettings _whiteboardSettings;
+    private bool _whiteboard;
 
     public event Action? BackRequested, ImportRequested, PlaceRequested;
     /// <summary>PDF-Export der Notiz; true heißt mit Papiermuster.</summary>
     public event Action<bool>? ExportRequested;
+    /// <summary>Whiteboard Mode an (true) oder aus; das Hauptfenster füllt dann den Bildschirm bzw. gibt ihn wieder frei.</summary>
+    public event Action<bool>? WhiteboardChanged;
     public Note Note => _editor.Note;
     public int PageIndex => _page;
     public bool IsClosed => _closed;
     public bool BackgroundReady { get; private set; }
+    public bool IsWhiteboard => _whiteboard;
 
-    public EditorView(NoteStore store, Note note, ToolSettings tools, InkClipboard clipboard)
+    public EditorView(NoteStore store, Note note, ToolSettings tools, InkClipboard clipboard, WhiteboardSettings whiteboard)
     {
         InitializeComponent();
         _tools = tools;
+        _whiteboardSettings = whiteboard;
         _clipboard = clipboard;
         _editor = new NoteEditor(note);
         _saver = new AutoSaver(store, _editor);
@@ -99,6 +106,12 @@ public partial class EditorView : UserControl
             Scroller.ScrollToVerticalOffset(Scroller.VerticalOffset - d.Y);
         };
         Surface.ViewportElement = Scroller;
+        Whiteboard.Bar.ToolTapped += OnWhiteboardTool;
+        Whiteboard.Bar.ArrowTapped += OnWhiteboardArrow;
+        Whiteboard.Bar.CloseRequested += LeaveWhiteboard;
+        Whiteboard.DragStarted += CloseMenus;
+        Whiteboard.CollapsedChanged += CloseMenus;
+        Whiteboard.StateChosen += state => _whiteboardSettings.Save(state);
 
         TitleBox.Text = note.Title;
         CreateSwatches();
@@ -121,6 +134,7 @@ public partial class EditorView : UserControl
         {
             await _saver.SaveAsync();
             _saveFailed = false;
+            Whiteboard.Bar.ShowSaveProblem(false);
             if (_saver.IsDirty) _saveTimer.Start();
             else Status.Text = "Gespeichert";
             return !_saver.IsDirty;
@@ -128,6 +142,7 @@ public partial class EditorView : UserControl
         catch (Exception e)
         {
             _saveFailed = true;
+            Whiteboard.Bar.ShowSaveProblem(true); // im Whiteboard Mode ist die Statuszeile ausgeblendet
             Status.Text = "Nicht gespeichert!";
             Status.ToolTip = e.Message;
             if (!_closed) _saveTimer.Start(); // erneut versuchen
@@ -388,7 +403,7 @@ public partial class EditorView : UserControl
     private InkKind? CheckedWritingTool()
         => Enum.GetValues<InkKind>().Select(k => (InkKind?)k).FirstOrDefault(k => ToolButton(k!.Value).IsChecked == true);
 
-    private static string ToolName(InkKind kind) => kind switch
+    public static string ToolName(InkKind kind) => kind switch
     {
         InkKind.Pencil => "Bleistift",
         InkKind.Fountain => "Füller",
@@ -423,7 +438,8 @@ public partial class EditorView : UserControl
         try
         {
             PenMenuTitle.Text = ToolName(kind) + " einstellen";
-            PenMenu.PlacementTarget = ToolButton(kind);
+            PlacePenMenu(kind);
+            Whiteboard.Bar.ShowColor(kind, setting.Argb);
             foreach (RadioButton swatch in Swatches.Children) swatch.IsChecked = (uint)swatch.Tag == setting.Rgb;
             WidthSlider.Minimum = range.MinWidthMm;
             WidthSlider.Maximum = range.MaxWidthMm;
@@ -448,6 +464,7 @@ public partial class EditorView : UserControl
         _tools.Set(kind, change(_tools[kind]));
         var setting = _tools[kind];
         Surface.SetPen(kind, setting.Argb, (float)(setting.WidthMm * UnitsPerMillimeter), setting.Pressure);
+        Whiteboard.Bar.ShowColor(kind, setting.Argb);
         ShowValues(setting);
     }
 
@@ -525,11 +542,110 @@ public partial class EditorView : UserControl
             : ObjectTool.IsChecked == true ? InkTool.Objects
             : SelectTool.IsChecked == true ? InkTool.Select
             : InkTool.Pen;
-        ObjectBar.Visibility = Surface.Tool == InkTool.Objects ? Visibility.Visible : Visibility.Collapsed;
-        SelectionBar.Visibility = Surface.Tool == InkTool.Select ? Visibility.Visible : Visibility.Collapsed;
+        ShowHintBars();
+        Whiteboard.Bar.Select(writing);
         ShowObjectHint();
         _selectionMessage = null;
         ShowSelectionHint();
+    }
+
+    /// <summary>Hinweisleisten für Objekte und Auswahl; im Whiteboard Mode nie.</summary>
+    private void ShowHintBars()
+    {
+        ObjectBar.Visibility = !_whiteboard && Surface.Tool == InkTool.Objects ? Visibility.Visible : Visibility.Collapsed;
+        SelectionBar.Visibility = !_whiteboard && Surface.Tool == InkTool.Select ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // --- Whiteboard Mode (ab 0.11.0) ---
+    // Nur eine andere Ansicht derselben Notiz: Seite, Maße, Striche, Objekte und Vorlagen bleiben unverändert.
+    // Das Blatt passt sich wie sonst an die nun größere Fläche an; außerhalb des Blatts wird nicht geschrieben.
+
+    private void OnWhiteboard(object s, RoutedEventArgs e) => EnterWhiteboard();
+
+    public void EnterWhiteboard()
+    {
+        if (_whiteboard || _closed) return;
+        FinishInput();
+        CommitTitle();
+        CloseMenus();
+        _whiteboard = true;
+        // Die Leiste kennt nur die vier Schreibwerkzeuge. War ein anderes gewählt, gilt das zuletzt benutzte Schreibwerkzeug.
+        if (CheckedWritingTool() is null) ToolButton(_tools.Current).IsChecked = true;
+        if (TitleBox.IsKeyboardFocusWithin) Keyboard.ClearFocus();
+        Header.Visibility = Visibility.Collapsed;
+        Sidebar.Visibility = Visibility.Collapsed;
+        ShowHintBars();
+        foreach (var kind in Enum.GetValues<InkKind>()) Whiteboard.Bar.ShowColor(kind, _tools[kind].Argb);
+        Whiteboard.Bar.Select(CheckedWritingTool());
+        Whiteboard.Bar.ShowSaveProblem(_saveFailed);
+        Whiteboard.Visibility = Visibility.Visible;
+        Whiteboard.Restore(_whiteboardSettings.Bar);
+        WhiteboardChanged?.Invoke(true);
+    }
+
+    /// <summary>Zurück zur normalen Ansicht derselben Notiz und Seite. Ein Strich, der gerade entsteht, wird noch übernommen.</summary>
+    public void LeaveWhiteboard()
+    {
+        if (!_whiteboard) return;
+        FinishInput();
+        CloseMenus();
+        _whiteboard = false;
+        Whiteboard.Visibility = Visibility.Collapsed;
+        Header.Visibility = Visibility.Visible;
+        Sidebar.Visibility = Visibility.Visible;
+        ShowHintBars();
+        if (CheckedWritingTool() is { } kind) PlacePenMenu(kind);
+        SelectInPageList();
+        ShowPageActions();
+        WhiteboardChanged?.Invoke(false);
+    }
+
+    /// <summary>Das Einstellungsmenü hängt am Werkzeugknopf; im Whiteboard Mode am Feld der Leiste, zur Bildschirmmitte hin.</summary>
+    private void PlacePenMenu(InkKind kind)
+    {
+        if (!_whiteboard)
+        {
+            PenMenu.PlacementTarget = ToolButton(kind);
+            PenMenu.Placement = PlacementMode.Bottom;
+            return;
+        }
+        PenMenu.PlacementTarget = Whiteboard.Bar.FieldFor(kind);
+        PenMenu.Placement = Whiteboard.Dock switch
+        {
+            BarDock.Bottom => PlacementMode.Top,
+            BarDock.Left => PlacementMode.Right,
+            BarDock.Right => PlacementMode.Left,
+            _ => PlacementMode.Bottom,
+        };
+    }
+
+    /// <summary>Wie in der normalen Leiste: Der erste Tipp wählt das Werkzeug, der zweite öffnet seine Einstellungen.</summary>
+    private void OnWhiteboardTool(InkKind kind)
+    {
+        if (CheckedWritingTool() == kind)
+        {
+            PlacePenMenu(kind);
+            ToggleMenu(PenMenu);
+            return;
+        }
+        CloseMenus();
+        ToolButton(kind).IsChecked = true;
+    }
+
+    /// <summary>Der Pfeil öffnet die Einstellungen sofort, auch für ein noch nicht gewähltes Werkzeug (und wählt es dabei).</summary>
+    private void OnWhiteboardArrow(InkKind kind)
+    {
+        PlacePenMenu(kind);
+        if (CheckedWritingTool() == kind)
+        {
+            ToggleMenu(PenMenu);
+            return;
+        }
+        // Derselbe Tipp hat das Menü eines anderen Werkzeugs vielleicht gerade geschlossen; dieses hier soll trotzdem aufgehen.
+        CloseMenus();
+        ToolButton(kind).IsChecked = true;
+        PenMenu.IsOpen = true;
+        Surface.MenuOpen = true;
     }
 
     // --- Handschrift auswählen, kopieren, einfügen ---

@@ -15,6 +15,10 @@ public partial class MainWindow : Window
     /// <summary>Gemerkte Werkzeugeinstellungen; liegen neben den Notizen, gehören aber zu diesem Gerät und nicht in die Sicherung.</summary>
     private readonly ToolSettings _tools;
     private readonly FolderStore _folders;
+    /// <summary>Lage der Leiste im Whiteboard Mode; wie die Werkzeuge eine Einstellung dieses Geräts.</summary>
+    private readonly WhiteboardSettings _whiteboard;
+    /// <summary>Fensterzustand vor dem Whiteboard Mode; null, solange er nicht aktiv ist.</summary>
+    private (WindowState State, WindowStyle Style, ResizeMode Resize)? _beforeWhiteboard;
     /// <summary>Kopierte Handschrift für alle Notizen dieses Programmlaufs.</summary>
     private readonly InkClipboard _clipboard = new();
     private readonly BrowseView _browse;
@@ -35,6 +39,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         _store = store;
         _tools = new ToolSettings(Path.Combine(store.Root, "werkzeuge.json"));
+        _whiteboard = new WhiteboardSettings(Path.Combine(store.Root, "whiteboard.json"));
         _folders = new FolderStore(store);
         _browse = new BrowseView(store, _folders);
         _browse.Library.NewRequested += CreateNote;
@@ -63,6 +68,7 @@ public partial class MainWindow : Window
 
     public void ShowLibrary()
     {
+        SetFullScreen(false);
         _browse.ShowNotes();
         _browse.Reload();
         Host.Content = _browse;
@@ -214,7 +220,9 @@ public partial class MainWindow : Window
 
     private void ShowEditor(Note note)
     {
-        var editor = new EditorView(_store, note, _tools, _clipboard);
+        SetFullScreen(false);
+        var editor = new EditorView(_store, note, _tools, _clipboard, _whiteboard);
+        editor.WhiteboardChanged += SetFullScreen;
         editor.BackRequested += async () => await CloseEditorAsync();
         editor.ImportRequested += async () => { if (PickImport() is { } file) await ImportIntoOpenAsync(file); };
         editor.PlaceRequested += async () => { if (PickImport() is { } file) await PlaceOnOpenAsync(file); };
@@ -226,6 +234,28 @@ public partial class MainWindow : Window
         };
         _browse.Library.StopLoading();
         Host.Content = editor;
+    }
+
+    /// <summary>Whiteboard Mode: Fenster ohne Rahmen und Titelzeile über den ganzen Bildschirm, auch über die Taskleiste.
+    /// Danach wieder genau wie vorher. Erst „Normal“, sonst bleibt ein schon maximiertes Fenster unter der Taskleiste.</summary>
+    private void SetFullScreen(bool on)
+    {
+        if (on && _beforeWhiteboard is null)
+        {
+            _beforeWhiteboard = (WindowState, WindowStyle, ResizeMode);
+            WindowState = WindowState.Normal;
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            WindowState = WindowState.Maximized;
+        }
+        else if (!on && _beforeWhiteboard is { } before)
+        {
+            _beforeWhiteboard = null;
+            WindowState = WindowState.Normal;
+            WindowStyle = before.Style;
+            ResizeMode = before.Resize;
+            WindowState = before.State;
+        }
     }
 
     private string? PickImport()

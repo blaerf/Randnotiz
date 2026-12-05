@@ -22,9 +22,16 @@ internal sealed class FakePen : IDisposable
     private readonly PresentationSource _source;
     private readonly object _logic, _penContext, _tabletImpl, _stylusImpl;
     private readonly List<TabletDevice> _tabletList;
+    private readonly TabletDevice _tablet;
+    /// <summary>Tablett nur während der eigenen Eingaben angemeldet (siehe Konstruktor).</summary>
+    private readonly bool _onlyWhileSending;
 
-    public FakePen(Window window)
+    /// <param name="onlyWhileSending">true: Das Testtablett ist nur angemeldet, solange der Stift gerade etwas meldet.
+    /// Öffnet WPF dazwischen ein neues Fenster (etwa einen Tooltip, der mit Fenstermanager beim Schweben erscheint),
+    /// versucht es sonst, auch für das Testtablett Stiftkontexte anzulegen, und wirft in PenContexts.Enable.</param>
+    public FakePen(Window window, bool onlyWhileSending = false)
     {
+        _onlyWhileSending = onlyWhileSending;
         _source = PresentationSource.FromVisual(window)!;
         _logic = GetStatic(WpfType("System.Windows.Input.StylusLogic"), "CurrentStylusLogic");
         if (_logic.GetType().Name != "WispLogic") throw new Exception("Unerwartete Stiftlogik: " + _logic.GetType());
@@ -36,16 +43,18 @@ internal sealed class FakePen : IDisposable
         Set(_tabletImpl, "_stylusDeviceCollection", Create("System.Windows.Input.StylusDeviceCollection", styluses));
 
         _tabletList = (List<TabletDevice>)Get(Get(_logic, "WispTabletDevices")!, "TabletDevices")!;
-        _tabletList.Add((TabletDevice)Get(_tabletImpl, "TabletDevice")!);
+        _tablet = (TabletDevice)Get(_tabletImpl, "TabletDevice")!;
+        _tabletList.Add(_tablet);
         Set(_logic, "_inputEnabled", true);
 
         _penContext = CreatePenContext();
+        if (_onlyWhileSending) _tabletList.Remove(_tablet);
     }
 
     /// <summary>Meldet den Stift wieder ab, damit spätere Tests nichts davon merken.</summary>
     public void Dispose()
     {
-        LeaveRange();
+        Registered(LeaveRange);
         _tabletList.Clear();
         Call(_logic, "UnregisterStylusDeviceCore", Get(_stylusImpl, "StylusDevice"));
         Set(_logic, "_inputEnabled", false);
@@ -61,17 +70,26 @@ internal sealed class FakePen : IDisposable
         if ((bool)Get(_stylusImpl, "InRange")!) Send("OutOfRange", default, 0);
     }
 
+    /// <summary>Meldet das Tablett für die Dauer einer Eingabe an, wenn es sonst abgemeldet ist.</summary>
+    private void Registered(Action action)
+    {
+        if (!_onlyWhileSending || _tabletList.Contains(_tablet)) { action(); return; }
+        _tabletList.Add(_tablet);
+        try { action(); }
+        finally { _tabletList.Remove(_tablet); }
+    }
+
     /// <summary>Die Meldung „gezogen“, die Windows nach den ersten Millimetern eines Strichs schickt.</summary>
-    public void DragGesture()
+    public void DragGesture() => Registered(() =>
     {
         var report = Create("System.Windows.Input.RawStylusSystemGestureInputReport", InputMode.Foreground, Environment.TickCount,
             _source, _penContext, TabletId, StylusId, SystemGesture.Drag, 0, 0, 0);
         Call(_logic, "ProcessInputReport", report);
         Pump();
-    }
+    });
 
     /// <summary>Die Mausmeldung, die Windows zusätzlich zum Aufsetzen des Stifts schickt.</summary>
-    public void PressMessage(Point windowPosition)
+    public void PressMessage(Point windowPosition) => Registered(() =>
     {
         var press = Enum.Parse(WpfType("System.Windows.Input.RawMouseActions"), "Button1Press");
         var extraInfo = new IntPtr(unchecked((int)(MouseMessageFromPen | StylusId)));
@@ -81,7 +99,7 @@ internal sealed class FakePen : IDisposable
         args.RoutedEvent = (RoutedEvent)GetStatic(typeof(InputManager), "PreviewInputReportEvent");
         InputManager.Current.ProcessInput(args);
         Pump();
-    }
+    });
 
     /// <summary>Ein einzelner Tipp auf die Mitte eines Elements.</summary>
     public void Tap(FrameworkElement target)
@@ -105,13 +123,13 @@ internal sealed class FakePen : IDisposable
     /// <summary>Rechnet eine Stelle im Element in eine Stelle im Fensterinhalt um.</summary>
     public Point Position(FrameworkElement target, Point inTarget) => target.TransformToAncestor(_source.RootVisual).Transform(inTarget);
 
-    private void Send(string action, Point position, int pressure)
+    private void Send(string action, Point position, int pressure) => Registered(() =>
     {
         var actions = Enum.Parse(WpfType("System.Windows.Input.RawStylusActions"), action);
         int[] packet = [(int)position.X, (int)position.Y, pressure];
         Call(_logic, "ProcessInput", actions, _penContext, TabletId, StylusId, packet, Environment.TickCount, _source);
         Pump();
-    }
+    });
 
     private static void Pump() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
 
