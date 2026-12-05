@@ -17,17 +17,20 @@ public class ToolWheelTests
     [Fact]
     public void Six_tool_segments_clockwise_from_top_left()
     {
-        for (var i = 0; i < WheelGeometry.ToolCount; i++)
+        foreach (var tool in Enum.GetValues<WheelTool>())
         {
             var mid = (WheelGeometry.ToolInner + WheelGeometry.ToolOuter) / 2;
-            Assert.Equal(new WheelHit(WheelPart.Tool, i), At(WheelGeometry.ToolAngle(i), mid));
+            var expected = new WheelHit(WheelPart.Tool, (int)tool);
+            Assert.Equal(expected, At(WheelGeometry.ToolAngle(tool), mid));
             // Auch nahe den Segmentgrenzen trifft man das richtige Segment.
-            Assert.Equal(new WheelHit(WheelPart.Tool, i), At(WheelGeometry.ToolAngle(i) - 28, mid));
-            Assert.Equal(new WheelHit(WheelPart.Tool, i), At(WheelGeometry.ToolAngle(i) + 28, mid));
+            Assert.Equal(expected, At(WheelGeometry.ToolAngle(tool) - 28, mid));
+            Assert.Equal(expected, At(WheelGeometry.ToolAngle(tool) + 28, mid));
         }
         Assert.Equal((int)WheelTool.Pen, At(330, 120).Index);
-        Assert.Equal((int)WheelTool.Lasso, At(270, 120).Index);
-        Assert.Equal((int)WheelTool.Eraser, At(210, 120).Index);
+        Assert.Equal((int)WheelTool.Fountain, At(90, 120).Index);
+        Assert.Equal((int)WheelTool.Eraser, At(270, 120).Index); // ab 0.13.2 links (kurzer Name)
+        Assert.Equal((int)WheelTool.Lasso, At(210, 120).Index);  // ab 0.13.2 unten links
+        Assert.Equal(6, WheelGeometry.ToolOrder.Distinct().Count());
     }
 
     [Fact]

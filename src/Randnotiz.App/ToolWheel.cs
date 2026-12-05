@@ -84,7 +84,7 @@ public sealed class ToolWheel : FrameworkElement
     }
 
     public static Point CenterPoint => new(G.Radius, G.Radius);
-    public static Point ToolPoint(WheelTool tool) => Spot(G.ToolAngle((int)tool), (G.ToolInner + G.ToolOuter) / 2);
+    public static Point ToolPoint(WheelTool tool) => Spot(G.ToolAngle(tool), (G.ToolInner + G.ToolOuter) / 2);
     public static Point ColorPoint(int index) => Spot(G.ColorAngle(index), G.OuterMid);
     public static Point WidthPoint(int index) => Spot(G.WidthAngle(index), G.OuterMid);
     public static Point ClosePoint => Spot(G.CloseAngle, G.OuterMid);
@@ -224,16 +224,17 @@ public sealed class ToolWheel : FrameworkElement
         foreach (var (tool, name, icon) in Tools)
         {
             var index = (int)tool;
-            var angle = G.ToolAngle(index);
+            var angle = G.ToolAngle(tool);
             var active = tool == _tool;
             var pressed = _press is { Part: WheelPart.Tool } p && p.Index == index;
             var fill = active ? accent : pressed ? Res("Press") : Brushes.White;
             dc.DrawGeometry(fill, new Pen(Res("Line"), 1), Sector(angle - 30 + 1.2, angle + 30 - 1.2, G.ToolInner, G.ToolOuter));
             var ink = active ? Brushes.White : Res("Ink");
-            // Symbol über dem Namen, beide waagerecht um die Mitte des Segments; so bleibt auch „Auswählen“ links im Ring.
-            var mid = Spot(angle, (G.ToolInner + G.ToolOuter) / 2);
-            DrawIcon(dc, icon, new Point(mid.X, mid.Y - 11), 28, ink);
-            DrawText(dc, name, new Point(mid.X, mid.Y + 14), 13, ink, active ? FontWeights.SemiBold : FontWeights.Normal, dpi);
+            // Symbol und Name übereinander, waagerecht um die Mitte des Segments. Der Name liegt auf der Seite zur Radmitte hin,
+            // wo das Segment breiter ist: oben unter dem Symbol, unten über dem Symbol.
+            var (iconAt, labelAt) = SegmentSpots(angle);
+            DrawIcon(dc, icon, iconAt, 24, ink);
+            DrawFitted(dc, name, labelAt, 13, 9.5, ink, active ? FontWeights.SemiBold : FontWeights.Normal, dpi, q => InSegment(q, angle));
         }
 
         // Bogenregler für die Strichstärke
@@ -277,12 +278,14 @@ public sealed class ToolWheel : FrameworkElement
                 var at = Spot(angle, G.OuterMid);
                 var dot = new Point(at.X, at.Y - 9);
                 var size = 2 + 5 * (steps[i] - range.MinWidthMm) / (range.MaxWidthMm - range.MinWidthMm);
-                // Markierung umfasst Punkt und Beschriftung
-                var tile = new Rect(at.X - 27, at.Y - 20, 54, 40);
-                if (chosen) dc.DrawRoundedRectangle(Res("AccentTile"), new Pen(accent, 2), tile, 12, 12);
-                else if (_press is { Part: WheelPart.Width } p && p.Index == i) dc.DrawRoundedRectangle(Res("Press"), null, tile, 12, 12);
+                // Nur die Zahl; „mm“ steht in der Mitte. Die Markierung umfasst Punkt und Zahl.
+                var label = Text(StepLabel(steps[i]), 13, chosen ? accent : Res("Ink"), chosen ? FontWeights.SemiBold : FontWeights.Normal, dpi);
+                var tile = new Rect(at.X - Math.Max(label.Width, 14) / 2 - 8, at.Y - 18, Math.Max(label.Width, 14) + 16, 36);
+                if (chosen) dc.DrawRoundedRectangle(Res("AccentTile"), new Pen(accent, 2), tile, 10, 10);
+                else if (_press is { Part: WheelPart.Width } p && p.Index == i) dc.DrawRoundedRectangle(Res("Press"), null, tile, 10, 10);
                 dc.DrawEllipse(chosen ? accent : Res("Ink"), null, dot, size, size);
-                DrawText(dc, Millimetres(steps[i]), new Point(at.X, at.Y + 9), 12.5, chosen ? accent : Res("Ink"), chosen ? FontWeights.SemiBold : FontWeights.Normal, dpi);
+                var a = angle;
+                DrawFitted(dc, StepLabel(steps[i]), new Point(at.X, at.Y + 8), 13, 10, chosen ? accent : Res("Ink"), chosen ? FontWeights.SemiBold : FontWeights.Normal, dpi, q => InWidthCell(q, a));
             }
         }
         dc.Pop();
@@ -297,35 +300,163 @@ public sealed class ToolWheel : FrameworkElement
     {
         var name = Tools[(int)_tool].Name;
         var accent = Res("Accent");
+        var muted = Res("MutedInk");
         if (!Writing)
         {
-            DrawText(dc, name, new Point(G.Radius, G.Radius - 18), 16, accent, FontWeights.SemiBold, dpi);
-            DrawText(dc, "keine", new Point(G.Radius, G.Radius + 4), 13, Res("MutedInk"), FontWeights.Normal, dpi);
-            DrawText(dc, "Einstellungen", new Point(G.Radius, G.Radius + 20), 13, Res("MutedInk"), FontWeights.Normal, dpi);
+            DrawFitted(dc, name, new Point(G.Radius, G.Radius - 16), 16, 11, accent, FontWeights.SemiBold, dpi, InCenter);
+            DrawFitted(dc, "keine", new Point(G.Radius, G.Radius + 5), 13, 10, muted, FontWeights.Normal, dpi, InCenter);
+            DrawFitted(dc, "Einstellungen", new Point(G.Radius, G.Radius + 21), 13, 10, muted, FontWeights.Normal, dpi, InCenter);
             return;
         }
+        // Werkzeug, Stärke, Farbe (mit Deckkraft, wenn unter 100 %), „ohne Druck“ nur wenn der Stiftdruck aus ist.
+        // Deckkraft und Stiftdruck im Einzelnen zeigt das Feld, das ein Tipp auf die Mitte öffnet.
         var s = _setting!;
-        DrawText(dc, name, new Point(G.Radius, G.Radius - 30), 16, accent, FontWeights.SemiBold, dpi);
-        DrawText(dc, Millimetres(s.WidthMm), new Point(G.Radius, G.Radius - 10), 16, Res("Ink"), FontWeights.Normal, dpi);
-        var colorName = ColorName(s.Rgb);
-        var text = Text(colorName, 13, Res("Ink"), FontWeights.Normal, dpi);
-        var swatch = 10.0;
-        var left = G.Radius - (text.Width + swatch + 4) / 2;
-        dc.DrawEllipse(new SolidColorBrush(InkSurface.ToColor(s.Argb)), new Pen(new SolidColorBrush(Color.FromArgb(90, 0, 0, 0)), 0.8), new Point(left + swatch / 2, G.Radius + 10), swatch / 2, swatch / 2);
-        dc.DrawText(text, new Point(left + swatch + 4, G.Radius + 10 - text.Height / 2));
-        var last = s.Pressure ? $"Deckkraft {s.Opacity} %" : $"{s.Opacity} % · Druck aus";
-        DrawText(dc, last, new Point(G.Radius, G.Radius + 26), 11.5, Res("MutedInk"), FontWeights.Normal, dpi);
+        var lines = CenterLines(s);
+        DrawFitted(dc, name, new Point(G.Radius, G.Radius + lines.NameY), 15, 11, accent, FontWeights.SemiBold, dpi, InCenter);
+        DrawFitted(dc, Millimetres(s.WidthMm), new Point(G.Radius, G.Radius + lines.WidthY), 15, 11, Res("Ink"), FontWeights.Normal, dpi, InCenter);
+        // Farbpunkt und Text als eine Zeile; beides zusammen muss in den Kreis passen
+        const double swatch = 10, gap = 4;
+        var y = G.Radius + lines.ColorY;
+        var color = Text(lines.Color, 13, Res("Ink"), FontWeights.Normal, dpi);
+        for (var size = 13.0; size >= 10; size -= 0.5)
+        {
+            color = Text(lines.Color, size, Res("Ink"), FontWeights.Normal, dpi);
+            var width = swatch + gap + color.Width;
+            if (Fits(new Rect(G.Radius - width / 2, y - size * 0.6, width, size * 1.2), InCenter)) break;
+        }
+        var left = G.Radius - (swatch + gap + color.Width) / 2;
+        dc.DrawEllipse(new SolidColorBrush(InkSurface.ToColor(s.Argb)), new Pen(new SolidColorBrush(Color.FromArgb(90, 0, 0, 0)), 0.8), new Point(left + swatch / 2, y), swatch / 2, swatch / 2);
+        dc.DrawText(color, new Point(left + swatch + gap, y - color.Height / 2));
+        if (!s.Pressure) DrawFitted(dc, "ohne Druck", new Point(G.Radius, G.Radius + lines.PressureY), 12, 10, muted, FontWeights.Normal, dpi, InCenter);
+    }
+
+    /// <summary>Inhalt und Lage (y relativ zur Mitte) der Zeilen in der Mitte. Ohne Zeile „ohne Druck“ rücken die drei übrigen zusammen.</summary>
+    private (string Color, double NameY, double WidthY, double ColorY, double PressureY) CenterLines(ToolSetting s)
+    {
+        var color = ColorName(s.Rgb) + (s.Opacity < 100 ? $" · {s.Opacity} %" : "");
+        return s.Pressure ? (color, -19, 0, 19, 0) : (color, -26, -8, 9, 26);
     }
 
     private FormattedText Text(string text, double size, Brush brush, FontWeight weight, double dpi)
         => new(text, German, FlowDirection.LeftToRight, new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, weight, FontStretches.Normal), size, brush, dpi);
 
-    /// <summary>Text mittig um <paramref name="at"/>.</summary>
-    private void DrawText(DrawingContext dc, string text, Point at, double size, Brush brush, FontWeight weight, double dpi)
+    // --- Text in seinen Bereich einpassen ---
+    // Jeder Text hat einen Bereich (Segment, Feld einer Stärkenstufe, Mitte) und hält zu dessen Rändern TextMargin Abstand.
+    // Passt er in der Wunschgröße nicht, wird er in halben Punkten kleiner gesetzt, höchstens bis zur Mindestgröße. Gemessen wird mit der Schrift,
+    // die das Gerät wirklich benutzt; so passt es auch, wenn Segoe UI breiter läuft als eine Ersatzschrift.
+
+    /// <summary>Abstand eines Texts zum Rand seines Bereichs (DIP).</summary>
+    public const double TextMargin = 5;
+
+    private static (double R, double Angle) Polar(Point q)
     {
-        var formatted = Text(text, size, brush, weight, dpi);
-        dc.DrawText(formatted, new Point(at.X - formatted.Width / 2, at.Y - formatted.Height / 2));
+        var (dx, dy) = (q.X - G.Radius, q.Y - G.Radius);
+        return (Math.Sqrt(dx * dx + dy * dy), G.AngleOf(dx, dy));
     }
+
+    /// <summary>Abstand eines Punkts (Polarkoordinaten) zum Strahl unter dem Winkel <paramref name="ray"/>.</summary>
+    private static double DistanceToRay(double r, double angle, double ray)
+    {
+        var d = Math.Abs(((angle - ray) % 360 + 540) % 360 - 180) * Math.PI / 180;
+        return d >= Math.PI / 2 ? r : r * Math.Sin(d);
+    }
+
+    private static bool InSector(Point q, double center, double halfWidth, double inner, double outer)
+    {
+        var (r, a) = Polar(q);
+        var off = Math.Abs(((a - center) % 360 + 540) % 360 - 180);
+        return r >= inner + TextMargin && r <= outer - TextMargin && off < halfWidth
+            && DistanceToRay(r, a, center - halfWidth) >= TextMargin && DistanceToRay(r, a, center + halfWidth) >= TextMargin;
+    }
+
+    public static bool InSegment(Point q, double angle) => InSector(q, angle, 30, G.ToolInner, G.ToolOuter);
+    public static bool InWidthCell(Point q, double angle) => InSector(q, angle, G.WidthStep / 2, G.OuterInner, G.Radius);
+    public static bool InCenter(Point q) => Polar(q).R <= G.CenterRadius - TextMargin;
+
+    /// <summary>Liegt das Rechteck (Ecken und Kantenmitten) ganz im Bereich?</summary>
+    public static bool Fits(Rect box, Func<Point, bool> inside)
+    {
+        for (var i = 0; i <= 4; i++)
+            for (var j = 0; j <= 2; j++)
+            {
+                if (i is > 0 and < 4 && j == 1) continue;
+                if (!inside(new Point(box.Left + box.Width * i / 4, box.Top + box.Height * j / 2))) return false;
+            }
+        return true;
+    }
+
+    /// <summary>Text mittig um <paramref name="at"/>, höchstens <paramref name="size"/> groß, ganz im Bereich; nie kleiner als <paramref name="minSize"/>.
+    /// Die Höhe des Texts zählt mit 1,2 × Schriftgröße (Großbuchstaben und Unterlängen).</summary>
+    private Rect DrawFitted(DrawingContext dc, string text, Point at, double size, double minSize, Brush brush, FontWeight weight, double dpi, Func<Point, bool> inside)
+    {
+        var fitted = FitText(text, at, size, minSize, weight, dpi, inside, brush);
+        dc.DrawText(fitted.Text, new Point(at.X - fitted.Text.Width / 2, at.Y - fitted.Text.Height / 2));
+        return fitted.Box;
+    }
+
+    private (FormattedText Text, Rect Box) FitText(string text, Point at, double size, double minSize, FontWeight weight, double dpi, Func<Point, bool> inside, Brush? brush = null)
+    {
+        for (var s = size; ; s -= 0.5)
+        {
+            var formatted = Text(text, s, brush ?? Brushes.Black, weight, dpi);
+            var box = new Rect(at.X - formatted.Width / 2, at.Y - s * 0.6, formatted.Width, s * 1.2);
+            if (s - 0.5 < minSize || Fits(box, inside)) return (formatted, box);
+        }
+    }
+
+    /// <summary>Für Tests: Lage und Größe jedes Texts im Rad, wie er beim aktuellen Zustand gezeichnet wird, und ob er in seinen Bereich passt.</summary>
+    public IReadOnlyList<(string Text, Rect Box, double Size, bool Fits)> TextLayout()
+    {
+        var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        var result = new List<(string, Rect, double, bool)>();
+        void Add(string text, Point at, double size, double min, FontWeight weight, Func<Point, bool> inside)
+        {
+            var (f, box) = FitText(text, at, size, min, weight, dpi, inside);
+            result.Add((text, box, f.Height > 0 ? box.Height / 1.2 : 0, Fits(box, inside)));
+        }
+        foreach (var (tool, name, _) in Tools)
+        {
+            var angle = G.ToolAngle(tool);
+            Add(name, SegmentSpots(angle).Label, 13, 9.5, tool == _tool ? FontWeights.SemiBold : FontWeights.Normal, q => InSegment(q, angle));
+        }
+        if (_kind is { } k)
+            for (var i = 0; i < G.WidthCount; i++)
+            {
+                var at = Spot(G.WidthAngle(i), G.OuterMid);
+                var a = G.WidthAngle(i);
+                Add(StepLabel(G.WidthSteps(k)[i]), new Point(at.X, at.Y + 8), 13, 10, FontWeights.SemiBold, q => InWidthCell(q, a));
+            }
+        if (Writing)
+        {
+            var lines = CenterLines(_setting!);
+            Add(Tools[(int)_tool].Name, new Point(G.Radius, G.Radius + lines.NameY), 15, 11, FontWeights.SemiBold, InCenter);
+            Add(Millimetres(_setting!.WidthMm), new Point(G.Radius, G.Radius + lines.WidthY), 15, 11, FontWeights.Normal, InCenter);
+            Add("●  " + lines.Color, new Point(G.Radius, G.Radius + lines.ColorY), 13, 10, FontWeights.Normal, InCenter);
+            if (!_setting.Pressure) Add("ohne Druck", new Point(G.Radius, G.Radius + lines.PressureY), 12, 10, FontWeights.Normal, InCenter);
+        }
+        else
+        {
+            Add(Tools[(int)_tool].Name, new Point(G.Radius, G.Radius - 16), 16, 11, FontWeights.SemiBold, InCenter);
+            Add("Einstellungen", new Point(G.Radius, G.Radius + 21), 13, 10, FontWeights.Normal, InCenter);
+        }
+        return result;
+    }
+
+    /// <summary>Stelle von Symbol und Name in einem Werkzeugsegment, durchgerechnet für die breiteste Lage des Namens (ab 0.13.2):
+    /// Der Name sitzt etwas zur senkrechten Mittelachse des Rads hin, wo das schräge Segment waagerecht am breitesten ist; das Symbol 21 DIP darüber
+    /// (obere und seitliche Segmente) bzw. darunter (untere Segmente). So bleiben in den schrägen Segmenten bis 85 DIP für den Namen, seitlich 52.</summary>
+    private static (Point Icon, Point Label) SegmentSpots(double angle)
+    {
+        var mid = Spot(angle, (G.ToolInner + G.ToolOuter) / 2);
+        var side = Math.Abs(Math.Sin(angle * Math.PI / 180)) > 0.99;
+        var lower = !side && Math.Cos(angle * Math.PI / 180) < 0;
+        var dx = side ? 0 : -Math.Sign(Math.Sin(angle * Math.PI / 180)) * 12;
+        var label = new Point(mid.X + dx, mid.Y + (side ? 9 : lower ? -2 : 2));
+        return (new Point(label.X, label.Y + (lower ? 21 : -21)), label);
+    }
+
+    /// <summary>Beschriftung einer Stärkenstufe: nur die Zahl, „0,3“ bzw. „12“.</summary>
+    public static string StepLabel(double mm) => mm.ToString("0.#", German);
 
     /// <summary>Symbol aus Icons.xaml (24 × 24, gezeichnet als Linie wie der Stil „Icon“) mittig um <paramref name="at"/>.</summary>
     private static void DrawIcon(DrawingContext dc, string key, Point at, double size, Brush brush)

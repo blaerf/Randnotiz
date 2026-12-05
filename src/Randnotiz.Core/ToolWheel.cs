@@ -1,7 +1,7 @@
 namespace Randnotiz.Core;
 
-/// <summary>Die sechs Werkzeuge im Werkzeugrad des Whiteboard Mode (ab 0.13.0), im Uhrzeigersinn ab oben links.
-/// Belegung vom Nutzer am 05.12.2026 festgelegt.</summary>
+/// <summary>Die sechs Werkzeuge im Werkzeugrad des Whiteboard Mode (ab 0.13.0). Belegung vom Nutzer am 05.12.2026 festgelegt;
+/// ihre Lage im Rad steht in <see cref="WheelGeometry.ToolOrder"/>.</summary>
 public enum WheelTool { Pen, Pencil, Fountain, Highlighter, Eraser, Lasso }
 
 /// <summary>Teile des Werkzeugrads, von innen nach außen.</summary>
@@ -52,8 +52,13 @@ public static class WheelGeometry
         return (Math.Sin(rad) * radius, -Math.Cos(rad) * radius);
     }
 
-    /// <summary>Mitte des Segments: Stift −30° (oben links), Bleistift 30°, Füller 90°, Textmarker 150°, Radierer 210°, Auswählen 270°.</summary>
-    public static double ToolAngle(int index) => Normalize(-30 + 60 * index);
+    /// <summary>Werkzeuge im Uhrzeigersinn ab oben links (−30°, 30°, 90°, 150°, 210°, 270°). Ab 0.13.2 liegt „Auswählen“ unten links und der
+    /// Radierer links: In den seitlichen Segmenten ist waagerecht nur Platz für kurze Namen (rund 52 DIP), „Auswählen“ braucht mit Segoe UI 65.</summary>
+    public static readonly IReadOnlyList<WheelTool> ToolOrder =
+        [WheelTool.Pen, WheelTool.Pencil, WheelTool.Fountain, WheelTool.Highlighter, WheelTool.Lasso, WheelTool.Eraser];
+
+    /// <summary>Mitte des Segments eines Werkzeugs.</summary>
+    public static double ToolAngle(WheelTool tool) => Normalize(-30 + 60 * ToolOrder.ToList().IndexOf(tool));
 
     public static double ColorAngle(int index) => ColorFirst + index * ColorStep;
     public static double WidthAngle(int index) => WidthFirst + index * WidthStep;
@@ -68,7 +73,7 @@ public static class WheelGeometry
         if (r <= ArcOuter)
             return InArcGap(angle) ? new(WheelPart.Ring) : new(WheelPart.Arc, Angle: angle);
         if (r <= ToolInner) return new(WheelPart.Ring);
-        if (r <= ToolOuter) return new(WheelPart.Tool, (int)(Normalize(angle + 60) / 60) % ToolCount);
+        if (r <= ToolOuter) return new(WheelPart.Tool, (int)ToolOrder[(int)(Normalize(angle + 60) / 60) % ToolCount]);
         var (cx, cy) = PointAt(CloseAngle, OuterMid);
         if (Math.Sqrt((dx - cx) * (dx - cx) + (dy - cy) * (dy - cy)) <= CloseHitRadius) return new(WheelPart.Close);
         for (var i = 0; i < ColorCount; i++)

@@ -61,6 +61,7 @@ internal static class WhiteboardUiTests
         await EraserAndLasso(win, editor, pen);
         await DetailsAndClose(win, editor, pen);
         await Placement(win, editor, pen);
+        await TextsFit(win, editor, pen);
         await FingersAndMouse(win, editor, pen);
         await WritingOnAllKindsOfPages(win, editor, pen);
 
@@ -570,6 +571,46 @@ internal static class WhiteboardUiTests
         win.Width = 1440;
         win.Height = 940;
         await Settle();
+    }
+
+    /// <summary>Ab 0.13.2: Jeder Text im Rad liegt mit Abstand in seinem Bereich, auch mit den längsten Werten (Textmarker, „Dunkelgrün“,
+    /// 12,0 mm, „100 % · Druck aus“). Der Selbsttest läuft dafür mit einer zu Segoe UI maßgleichen Schrift (Selawik, segoe-ersatz.py),
+    /// wenn das Wine-Prefix sie hat; sonst mit der Ersatzschrift von Wine.</summary>
+    private static async Task TextsFit(MainWindow win, EditorView editor, FakePen pen)
+    {
+        editor.ShowPage(5);
+        await EnterWithPen(win, editor, pen);
+        var surface = Find<InkSurface>(editor, "Surface");
+        await LongPress(pen, surface, new Point(450, 450));
+        var wheel = Overlay(editor).Wheel;
+        var font = new System.Windows.Media.FontFamily("Segoe UI");
+        var real = new System.Windows.Media.Typeface(font, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal).TryGetGlyphTypeface(out var glyphs)
+            ? string.Join(",", glyphs.FamilyNames.Values) + " / " + string.Join(",", glyphs.FaceNames.Values) : "keine";
+        Console.WriteLine("    Schrift für „Segoe UI“: " + real);
+        var cases = new List<(WheelTool, InkKind?, ToolSetting?, string)>();
+        foreach (var kind in Enum.GetValues<InkKind>())
+        {
+            var range = ToolSettings.Ranges[kind];
+            var tool = (WheelTool)(int)kind;
+            cases.Add((tool, kind, range.Default, $"{EditorView.ToolName(kind)} Startwerte"));
+            cases.Add((tool, kind, new ToolSetting(0x05695F, range.MaxWidthMm, 100, false), $"{EditorView.ToolName(kind)}, Dunkelgrün, {range.MaxWidthMm} mm, 100 %, Druck aus"));
+            cases.Add((tool, kind, new ToolSetting(0xEE7D23, range.MinWidthMm, 10, true), $"{EditorView.ToolName(kind)}, Orange, {range.MinWidthMm} mm, 10 %"));
+        }
+        cases.Add((WheelTool.Eraser, null, null, "Radierer"));
+        cases.Add((WheelTool.Lasso, null, null, "Auswählen"));
+        foreach (var (tool, kind, setting, name) in cases)
+        {
+            wheel.Show(tool, kind, setting, false);
+            var layout = wheel.TextLayout();
+            var bad = layout.Where(t => !t.Fits).Select(t => $"„{t.Text}“").ToList();
+            Check(bad.Count == 0, $"{name}: alle {layout.Count} Texte mit {ToolWheel.TextMargin} DIP Abstand im Bereich, kleinste Schrift {layout.Min(t => t.Size):0.0}" + (bad.Count > 0 ? " – zu breit: " + string.Join(", ", bad) : ""));
+        }
+        wheel.Show(WheelTool.Highlighter, InkKind.Highlighter, new ToolSetting(0x05695F, 12, 100, false), false);
+        await Settle();
+        Shot(win, "wb-11-lange-texte");
+        await ScreenPhoto("wb-11-lange-texte");
+        TapOutside(pen, editor, new Point(60, 60));
+        editor.LeaveWhiteboard();
     }
 
     /// <summary>Finger öffnen das Rad nicht und schließen es nicht; die echte Maus öffnet es mit Rechtsklick.</summary>
