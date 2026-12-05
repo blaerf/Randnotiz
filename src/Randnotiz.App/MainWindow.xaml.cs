@@ -15,6 +15,8 @@ public partial class MainWindow : Window
     /// <summary>Gemerkte Werkzeugeinstellungen; liegen neben den Notizen, gehören aber zu diesem Gerät und nicht in die Sicherung.</summary>
     private readonly ToolSettings _tools;
     private readonly FolderStore _folders;
+    /// <summary>Kopierte Handschrift für alle Notizen dieses Programmlaufs.</summary>
+    private readonly InkClipboard _clipboard = new();
     private readonly BrowseView _browse;
     private Task<bool> _leaveTask = Task.FromResult(true);
     private CancellationTokenSource? _busyStop;
@@ -212,7 +214,7 @@ public partial class MainWindow : Window
 
     private void ShowEditor(Note note)
     {
-        var editor = new EditorView(_store, note, _tools);
+        var editor = new EditorView(_store, note, _tools, _clipboard);
         editor.BackRequested += async () => await CloseEditorAsync();
         editor.ImportRequested += async () => { if (PickImport() is { } file) await ImportIntoOpenAsync(file); };
         editor.PlaceRequested += async () => { if (PickImport() is { } file) await PlaceOnOpenAsync(file); };

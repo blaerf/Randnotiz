@@ -41,8 +41,8 @@ internal static class PaperUiTests
         // Papier-Knopf mit dem Stift antippen
         var paperButton = Find<Button>(editor, "PaperButton");
         Check(paperButton.ActualHeight >= 56 && paperButton.ActualWidth >= 56, "Papier-Knopf ist groß genug");
-        var insert = Find<Button>(editor, "InsertButton");
-        Check(insert.TranslatePoint(new Point(0, 0), Find<RadioButton>(editor, "PenTool")).Y == 0, "Werkzeugleiste bleibt bei 1440 px in einer Zeile");
+        var undo = Find<Button>(editor, "UndoButton");
+        Check(undo.TranslatePoint(new Point(0, 0), Find<RadioButton>(editor, "PenTool")).Y == 0, "Werkzeugleiste bleibt bei 1440 px in einer Zeile");
         Check(paperButton.TranslatePoint(new Point(0, 0), Find<Button>(editor, "ExportButton")).Y == 0, "Papier-Knopf steht in der Titelzeile neben „Exportieren“");
         // Unter Wine baut sich ein Menüfenster nicht auf, wenn es ein Tipp des Teststifts öffnet (PenContexts.Enable wirft, siehe 0.6.1/0.7.0);
         // darum hier Click wie in ToolTests. Mit dem Teststift getippt werden nur Knöpfe, die kein Menüfenster öffnen.
@@ -443,7 +443,7 @@ internal static class PaperUiTests
     private static bool Near(Color a, Color b, int tolerance) => Math.Abs(a.R - b.R) <= tolerance && Math.Abs(a.G - b.G) <= tolerance && Math.Abs(a.B - b.B) <= tolerance;
 
     /// <summary>Farbe des Blatts an einer Stelle in Seiteneinheiten, wie im Fenster zu sehen (mit Zoom). Rendert mit 2 Pixeln je Bildpunkt wie bei 200 %.</summary>
-    private static Color Pixel(InkSurface surface, double x, double y)
+    internal static Color Pixel(InkSurface surface, double x, double y)
     {
         // Bei starkem Zoom liegt die Stelle sonst außerhalb des sichtbaren Ausschnitts.
         surface.BringIntoView(new Rect(x - 30, y - 30, 60, 60));

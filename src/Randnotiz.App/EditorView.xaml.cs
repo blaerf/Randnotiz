@@ -30,6 +30,10 @@ public partial class EditorView : UserControl
     private readonly PagePreviews _previews;
     private readonly Dictionary<Popup, DateTime> _menuClosed = [];
     private readonly ToolSettings _tools;
+    /// <summary>Kopierte Handschrift; gehört dem Hauptfenster und bleibt beim Wechsel der Notiz erhalten.</summary>
+    private readonly InkClipboard _clipboard;
+    /// <summary>Meldung nach Kopieren oder Einfügen; verschwindet bei der nächsten Auswahl.</summary>
+    private string? _selectionMessage;
     /// <summary>Werkzeug, das beim Aufsetzen des Stifts auf seinen Knopf schon gewählt war.</summary>
     private RadioButton? _chosenAtPress;
     /// <summary>Das Menü zeigt gerade die Werte eines anderen Werkzeugs an; das ist keine Bedienung.</summary>
@@ -53,10 +57,11 @@ public partial class EditorView : UserControl
     public bool IsClosed => _closed;
     public bool BackgroundReady { get; private set; }
 
-    public EditorView(NoteStore store, Note note, ToolSettings tools)
+    public EditorView(NoteStore store, Note note, ToolSettings tools, InkClipboard clipboard)
     {
         InitializeComponent();
         _tools = tools;
+        _clipboard = clipboard;
         _editor = new NoteEditor(note);
         _saver = new AutoSaver(store, _editor);
         _renderer = new BackgroundRenderer(store);
@@ -85,6 +90,7 @@ public partial class EditorView : UserControl
         Surface.GestureStarted += CloseMenus;
         Surface.DismissRequested += CloseMenus;
         Surface.SelectedObjectChanged += ShowObjectHint;
+        Surface.SelectedStrokesChanged += () => { _selectionMessage = null; ShowSelectionHint(); };
         Surface.GestureEnded += () => UndoButton.IsEnabled = _editor.CanUndo;
         Surface.PanRequested += d =>
         {
@@ -205,9 +211,8 @@ public partial class EditorView : UserControl
     }
 
     /// <summary>Der sichtbare Ausschnitt des Blatts, oder null, wenn er zu klein ist.</summary>
-    private ObjectBounds? VisibleArea()
+    private ObjectBounds? VisibleArea(double smallest = 100)
     {
-        const double smallest = 100;
         var viewport = new Rect(0, 0, Scroller.ViewportWidth, Scroller.ViewportHeight);
         var visible = Scroller.TransformToDescendant(Surface).TransformBounds(viewport);
         visible.Intersect(new Rect(0, 0, Surface.Width, Surface.Height));
@@ -462,9 +467,62 @@ public partial class EditorView : UserControl
         Surface.Tool = EraserTool.IsChecked == true ? InkTool.Eraser
             : HandTool.IsChecked == true ? InkTool.Hand
             : ObjectTool.IsChecked == true ? InkTool.Objects
+            : SelectTool.IsChecked == true ? InkTool.Select
             : InkTool.Pen;
         ObjectBar.Visibility = Surface.Tool == InkTool.Objects ? Visibility.Visible : Visibility.Collapsed;
+        SelectionBar.Visibility = Surface.Tool == InkTool.Select ? Visibility.Visible : Visibility.Collapsed;
         ShowObjectHint();
+        _selectionMessage = null;
+        ShowSelectionHint();
+    }
+
+    // --- Handschrift auswählen, kopieren, einfügen ---
+
+    private void ShowSelectionHint()
+    {
+        var count = Surface.SelectedStrokes.Count;
+        CopyButton.IsEnabled = count > 0;
+        PasteButton.IsEnabled = !_clipboard.IsEmpty;
+        SelectionHint.Text = _selectionMessage ?? (count > 0
+            ? $"{Strokes(count)} ausgewählt: im Rahmen ziehen verschiebt. Daneben tippen hebt die Auswahl auf."
+            : "Mit dem Stift einen Kreis um Handschrift ziehen. Gewählt wird, was ganz im Kreis liegt.");
+    }
+
+    private static string Strokes(int count) => count == 1 ? "1 Strich" : $"{count} Striche";
+
+    private void OnCopyInk(object s, RoutedEventArgs e) => CopySelection();
+
+    public void CopySelection()
+    {
+        FinishInput();
+        var strokes = Surface.SelectedStrokes;
+        if (strokes.Count == 0) return;
+        _clipboard.Copy(strokes);
+        _selectionMessage = $"{Strokes(strokes.Count)} kopiert. „Einfügen“ setzt die Kopie hier, auf einer anderen Seite oder in einer anderen Notiz ein.";
+        ShowSelectionHint();
+    }
+
+    private void OnPasteInk(object s, RoutedEventArgs e) => PasteInk();
+
+    /// <summary>Setzt die Kopie in die Mitte des sichtbaren Blattbereichs, ganz auf der Seite, und wählt sie aus.
+    /// Ist sie größer als die Seite, wird nichts eingefügt (Entscheidung „Am Rand anhalten“).</summary>
+    public void PasteInk()
+    {
+        FinishInput();
+        var page = Note.Pages[_page];
+        var area = VisibleArea(smallest: 1) ?? new ObjectBounds(0, 0, page.Width, page.Height);
+        if (_clipboard.PlaceOn(page, area.X + area.Width / 2, area.Y + area.Height / 2) is not { } copy)
+        {
+            if (_clipboard.IsEmpty) return;
+            Surface.ClearSelection();
+            _selectionMessage = "Die Kopie ist größer als diese Seite und wurde nicht eingefügt.";
+            ShowSelectionHint();
+            return;
+        }
+        _editor.AddStrokes(page, copy);
+        SelectTool.IsChecked = true;
+        Surface.SelectStrokes(copy.Select(c => c.Id));
+        UndoButton.IsEnabled = _editor.CanUndo;
     }
 
     private void ShowObjectHint()
@@ -491,6 +549,7 @@ public partial class EditorView : UserControl
     public void Undo()
     {
         FinishInput();
+        Surface.ClearSelection();
         if (_editor.Undo() is { } page && page != Surface.Page) ShowPage(Note.Pages.IndexOf(page));
         UndoButton.IsEnabled = _editor.CanUndo;
     }
@@ -498,7 +557,11 @@ public partial class EditorView : UserControl
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e);
-        if (e.Key == Key.Escape) CloseMenus();
+        if (e.Key == Key.Escape)
+        {
+            CloseMenus();
+            Surface.ClearSelection();
+        }
         if (e.Key == Key.Delete && Surface.Tool == InkTool.Objects && !TitleBox.IsKeyboardFocused)
         {
             DeleteSelectedObject();

@@ -9,7 +9,8 @@ using Randnotiz.Core;
 
 namespace Randnotiz.App;
 
-public enum InkTool { Pen, Eraser, Hand, Objects }
+/// <summary>Select: Lasso um Handschrift ziehen und die Auswahl verschieben (ab 0.9.0).</summary>
+public enum InkTool { Pen, Eraser, Hand, Objects, Select }
 
 /// <summary>Schreibfläche einer Seite. Aufbau nach dem Microsoft-Muster „Creating an Ink Input Control“:
 /// DynamicRenderer zeichnet schon im Stift-Thread, InkPresenter zeigt die fertigen Striche.
@@ -70,6 +71,12 @@ public sealed class InkSurface : Border
     private readonly ObjectEditing _objects = new();
     private readonly ObjectLayer _objectLayer = new();
     private readonly ObjectHandles _objectHandles;
+    private readonly SelectionLayer _selection = new();
+    /// <summary>Ids der gewählten Striche. Leer: keine Auswahl.</summary>
+    private readonly HashSet<Guid> _selected = [];
+    private readonly List<Point> _lasso = [];
+    /// <summary>Beim Verschieben der Auswahl: wo der Stift aufgesetzt hat.</summary>
+    private Point? _moveFrom;
     private readonly Dictionary<InkStroke, Stroke> _shown = new(ReferenceEqualityComparer.Instance);
     private readonly List<InkPoint> _points = [];
     private NotePage? _page;
@@ -92,6 +99,9 @@ public sealed class InkSurface : Border
     /// <summary>Ein anderes oder kein Objekt ist gewählt, oder die Seite hat sich geändert.</summary>
     public event Action? SelectedObjectChanged;
 
+    /// <summary>Andere oder keine Striche sind gewählt.</summary>
+    public event Action? SelectedStrokesChanged;
+
     public NoteEditor? Editor
     {
         get => _objects.Editor;
@@ -107,9 +117,9 @@ public sealed class InkSurface : Border
         Background = Brushes.White;
         Cursor = Cursors.Pen;
         _objectHandles = new ObjectHandles(_objects);
-        // Von unten nach oben: Papiermuster, Objekte, Textmarker, übrige Handschrift, Griffe.
+        // Von unten nach oben: Papiermuster, Objekte, Textmarker, übrige Handschrift, Griffe, Lasso und Auswahlrahmen.
         // Eine importierte Vorlage (PDF- oder Bildseite) ist der Hintergrund des Rahmens; diese Seiten haben kein Muster.
-        Child = new Grid { Children = { _paper, _objectLayer, _highlighters, _presenter, _objectHandles } };
+        Child = new Grid { Children = { _paper, _objectLayer, _highlighters, _presenter, _objectHandles, _selection } };
         _objects.Changed += ShowObjects;
         Stylus.SetIsPressAndHoldEnabled(this, false);
         Stylus.SetIsFlicksEnabled(this, false);
@@ -127,6 +137,7 @@ public sealed class InkSurface : Border
         set
         {
             FinishInput();
+            ClearSelection();
             _page = value;
             _shown.Clear();
             _presenter.Strokes = [];
@@ -147,9 +158,13 @@ public sealed class InkSurface : Border
         {
             FinishInput();
             _tool = value;
+            if (value != InkTool.Select) ClearSelection();
             _objects.SetActive(value == InkTool.Objects);
             _pen.Suspended = value != InkTool.Pen || _menuOpen;
-            Cursor = value switch { InkTool.Eraser => Cursors.Cross, InkTool.Hand => Cursors.Hand, InkTool.Objects => Cursors.Arrow, _ => Cursors.Pen };
+            Cursor = value switch
+            {
+                InkTool.Eraser => Cursors.Cross, InkTool.Hand => Cursors.Hand, InkTool.Objects or InkTool.Select => Cursors.Arrow, _ => Cursors.Pen,
+            };
         }
     }
 
@@ -202,6 +217,40 @@ public sealed class InkSurface : Border
             _shown[model] = stroke;
             _presenter.Strokes.Insert(Math.Min(i, _presenter.Strokes.Count), stroke);
         }
+        UpdateSelection();
+    }
+
+    // --- Auswahl von Handschrift ---
+
+    /// <summary>Die gewählten Striche in der Reihenfolge der Seite.</summary>
+    public IReadOnlyList<InkStroke> SelectedStrokes
+        => _page is null || _selected.Count == 0 ? [] : [.. _page.Strokes.Where(s => _selected.Contains(s.Id))];
+
+    /// <summary>Der angezeigte Auswahlrahmen in Seiteneinheiten (mit Abstand), oder null.</summary>
+    public Rect? SelectionFrame => _selection.Frame;
+
+    public void SelectStrokes(IEnumerable<Guid> ids)
+    {
+        _selected.Clear();
+        _selected.UnionWith(ids);
+        UpdateSelection(force: true);
+    }
+
+    public void ClearSelection()
+    {
+        if (_selected.Count == 0) return;
+        _selected.Clear();
+        UpdateSelection(force: true);
+    }
+
+    /// <summary>Hält Auswahl und Rahmen bei den Strichen der Seite. Radierte oder rückgängig gemachte Striche fallen heraus.</summary>
+    private void UpdateSelection(bool force = false)
+    {
+        var count = _selected.Count;
+        if (_page is null) _selected.Clear();
+        else _selected.IntersectWith(_page.Strokes.Select(s => s.Id));
+        _selection.ShowFrame(InkSelection.Bounds(SelectedStrokes));
+        if (force || count != _selected.Count) SelectedStrokesChanged?.Invoke();
     }
 
     // --- Objekte ---
@@ -210,7 +259,11 @@ public sealed class InkSurface : Border
 
     public void SelectObject(Guid objectId) => _objects.Select(objectId);
     public void DeleteSelectedObject() => _objects.DeleteSelected();
-    public void SetZoom(double zoom) => _objects.SetZoom(zoom);
+    public void SetZoom(double zoom)
+    {
+        _objects.SetZoom(zoom);
+        _selection.SetZoom(zoom);
+    }
     public bool ObjectNeedsPicture(Guid objectId, int pixelWidth) => _objectLayer.NeedsPicture(objectId, pixelWidth);
     public void SetObjectPicture(Guid objectId, BitmapSource picture, int pixelWidth) => _objectLayer.SetPicture(objectId, picture, pixelWidth);
 
@@ -242,7 +295,27 @@ public sealed class InkSurface : Border
             if (LastPosition(points) is { } position) _objects.Press(position);
             return;
         }
+        if (tool == InkTool.Select)
+        {
+            BeginSelect(points);
+            return;
+        }
         Continue(points, viewport);
+    }
+
+    /// <summary>Im Rahmen aufsetzen greift die Auswahl; daneben beginnt ein neues Lasso und die alte Auswahl endet.</summary>
+    private void BeginSelect(IEnumerable<InkPoint> points)
+    {
+        if (LastPosition(points) is not { } position) return;
+        if (_selection.Frame is { } frame && frame.Contains(position))
+        {
+            _moveFrom = position;
+            Editor!.BeginMove(_page!, _selected);
+            return;
+        }
+        ClearSelection();
+        _lasso.Add(position);
+        _selection.ShowLasso(_lasso);
     }
 
     public void Continue(IEnumerable<InkPoint> points, Point viewport)
@@ -257,6 +330,16 @@ public sealed class InkSurface : Border
         if (_gesture == InkTool.Objects)
         {
             if (LastPosition(points) is { } position) _objects.Drag(position);
+            return;
+        }
+        if (_gesture == InkTool.Select)
+        {
+            if (_moveFrom is { } from && LastPosition(points) is { } to) Editor!.Move(to.X - from.X, to.Y - from.Y);
+            else if (_moveFrom is null)
+            {
+                _lasso.AddRange(points.Select(p => new Point(p.X, p.Y)));
+                _selection.ShowLasso(_lasso);
+            }
             return;
         }
         foreach (var point in points)
@@ -277,8 +360,25 @@ public sealed class InkSurface : Border
         if (gesture == InkTool.Pen && _points.Count > 0) Editor!.AddStroke(_page!, InkStroke.Create(_argb, _strokeWidth, _points, _kind));
         if (gesture == InkTool.Eraser) Editor!.EndErase();
         if (gesture == InkTool.Objects) _objects.Release();
+        if (gesture == InkTool.Select) FinishSelect();
         _points.Clear();
         GestureEnded?.Invoke();
+    }
+
+    /// <summary>Verschieben endet als ein Undo-Schritt; ein Lasso wählt, was ganz darin liegt (auch nichts).</summary>
+    private void FinishSelect()
+    {
+        if (_moveFrom is not null)
+        {
+            _moveFrom = null;
+            Editor!.EndMove();
+            UpdateSelection();
+            return;
+        }
+        var lasso = _lasso.Select(p => (p.X, p.Y)).ToList();
+        _lasso.Clear();
+        _selection.ShowLasso([]);
+        SelectStrokes(InkSelection.Enclosed(_page!.Strokes, lasso).Select(s => s.Id));
     }
 
     private static Point? LastPosition(IEnumerable<InkPoint> points)

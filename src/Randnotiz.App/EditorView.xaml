@@ -4,11 +4,14 @@
       <StackPanel>
         <DockPanel>
           <Button DockPanel.Dock="Left" x:Name="BackButton" Style="{StaticResource Flat}" Tag="{StaticResource IconBack}" Click="OnBack" AutomationProperties.Name="Zurück zur Übersicht" />
-          <!-- Rechts in der Titelzeile, damit die Werkzeugleiste auch bei 1440 px (Surface Pro 9, 200 %) in eine Zeile passt (auch „Papier“, ab 0.8.0) -->
+          <!-- Rechts in der Titelzeile, damit die Werkzeugleiste auch bei 1440 px (Surface Pro 9, 200 %) in eine Zeile passt (auch „Papier“ ab 0.8.0, „Einfügen“ ab 0.9.0) -->
           <Button DockPanel.Dock="Right" x:Name="MoreButton" Style="{StaticResource Flat}" Tag="{StaticResource IconMore}" Click="OnMoreMenu" AutomationProperties.Name="Ansicht" />
           <Button DockPanel.Dock="Right" x:Name="ExportButton" Style="{StaticResource Flat}" Tag="{StaticResource IconExport}" Content="Exportieren" ToolTip="Als PDF exportieren" Click="OnExport" />
           <Button DockPanel.Dock="Right" x:Name="PaperButton" Style="{StaticResource Flat}" Tag="{StaticResource IconPaper}" Click="OnPaperMenu" ToolTip="Muster und Abstand dieser Seite" AutomationProperties.Name="Papier">
             <StackPanel Orientation="Horizontal"><TextBlock Text="Papier" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="4,0,-6,0" /></StackPanel>
+          </Button>
+          <Button DockPanel.Dock="Right" x:Name="InsertButton" Style="{StaticResource Flat}" Tag="{StaticResource IconInsert}" Click="OnInsertMenu" ToolTip="Leere Seite, PDF oder Bild" AutomationProperties.Name="Einfügen">
+            <StackPanel Orientation="Horizontal"><TextBlock Text="Einfügen" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="4,0,-6,0" /></StackPanel>
           </Button>
           <TextBlock DockPanel.Dock="Right" x:Name="Status" Style="{StaticResource SmallText}" VerticalAlignment="Center" TextAlignment="Right" Margin="12,0" MinWidth="130" />
           <TextBox x:Name="TitleBox" FontSize="21" FontWeight="SemiBold" MinHeight="56" MinWidth="120" Padding="8,0" VerticalContentAlignment="Center" Background="Transparent" BorderThickness="0" MaxLength="200" LostKeyboardFocus="OnTitleDone" KeyDown="OnTitleKey" AutomationProperties.Name="Titel" />
@@ -26,14 +29,12 @@
           <RadioButton x:Name="HighlighterTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconMarker}" Checked="OnTool" PreviewMouseLeftButtonDown="OnWritingToolPress" Click="OnWritingToolClick" ToolTip="Noch einmal tippen: Textmarker einstellen" AutomationProperties.Name="Textmarker">
             <StackPanel Orientation="Horizontal"><TextBlock Text="Textmarker" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="2,0,-8,0" /></StackPanel>
           </RadioButton>
+          <RadioButton x:Name="SelectTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconLasso}" Content="Auswählen" ToolTip="Handschrift mit dem Lasso auswählen, verschieben, kopieren" Checked="OnTool" />
           <RadioButton x:Name="EraserTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconEraser}" Content="Radierer" Checked="OnTool" />
           <RadioButton x:Name="HandTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconMove}" Content="Blatt bewegen" Checked="OnTool" />
           <RadioButton x:Name="ObjectTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconObject}" Content="Objekte" ToolTip="Bilder und PDF-Seiten verschieben, skalieren, löschen" Checked="OnTool" />
           <Border Width="1" Background="#AEB7BE" Margin="10,14" />
           <Button x:Name="UndoButton" Style="{StaticResource Flat}" Tag="{StaticResource IconUndo}" Content="Rückgängig" Click="OnUndo" IsEnabled="False" />
-          <Button x:Name="InsertButton" Style="{StaticResource Flat}" Tag="{StaticResource IconInsert}" Click="OnInsertMenu" AutomationProperties.Name="Einfügen">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="Einfügen" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="4,0,-6,0" /></StackPanel>
-          </Button>
         </WrapPanel>
       </StackPanel>
     </Border>
@@ -43,6 +44,15 @@
       <DockPanel>
         <Button x:Name="DeleteObjectButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconDelete}" Content="Objekt löschen" IsEnabled="False" Click="OnDeleteObject" />
         <TextBlock x:Name="ObjectHint" VerticalAlignment="Center" FontSize="17" TextWrapping="Wrap" />
+      </DockPanel>
+    </Border>
+
+    <!-- Nur beim Auswählen von Handschrift (ab 0.9.0) -->
+    <Border x:Name="SelectionBar" DockPanel.Dock="Top" Visibility="Collapsed" Background="{StaticResource AccentSoft}" Padding="16,2,12,2">
+      <DockPanel>
+        <Button x:Name="PasteButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconPaste}" Content="Einfügen" IsEnabled="False" Click="OnPasteInk" ToolTip="Kopierte Handschrift in die Mitte des sichtbaren Bereichs einfügen" />
+        <Button x:Name="CopyButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconCopy}" Content="Kopieren" IsEnabled="False" Click="OnCopyInk" ToolTip="Ausgewählte Handschrift kopieren" />
+        <TextBlock x:Name="SelectionHint" VerticalAlignment="Center" FontSize="17" TextWrapping="Wrap" />
       </DockPanel>
     </Border>
 
