@@ -2,6 +2,19 @@
 
 Jede Version hat einen Abschnitt. Die Pipeline übernimmt ihn als Text des Releases.
 
+## 0.13.0
+
+- Whiteboard Mode ohne dauerhafte Leiste: Die Zeichenfläche bleibt frei. Werkzeuge und Einstellungen stecken in einem runden Werkzeugrad
+- Rad öffnen: mit der Stiftspitze 0,6 Sekunden still auf das Blatt (oder daneben) drücken. Es erscheint an dieser Stelle; nahe am Rand rückt es so weit nach innen, dass alles erreichbar ist
+- Im Rad: Stift, Bleistift, Füller, Textmarker, Radierer und Auswählen (Lasso zum Auswählen und Verschieben). Ein Werkzeug antippen wählt es und schließt das Rad
+- Außen links die neun Farben, rechts fünf Stärken je Werkzeug; der grüne Bogen um die Mitte stellt die Stärke stufenlos ein. Das Rad bleibt dabei offen
+- Die Mitte zeigt Werkzeug, Stärke, Farbe und Deckkraft. Antippen klappt daneben Deckkraft und Stiftdruck auf
+- Neben das Rad tippen übernimmt alles und schließt es, ohne zu schreiben; der nächste Strich hat die neuen Werte
+- Das X oben im Rad führt wie bisher zur normalen Ansicht derselben Seite
+- Ein normaler Strich beginnt wie bisher sofort; nur ein still gehaltener Stift öffnet das Rad und hinterlässt dabei keinen Punkt. Stiftende radiert weiter, Finger öffnen das Rad nicht
+- Die frühere Leiste mit Lasche und Andocken entfällt. Ihre gemerkte Lage (`whiteboard.json`) bleibt unangetastet liegen und wird nicht mehr benutzt
+- Dateiformat unverändert: Mit 0.13.0 bearbeitete Notizen öffnet auch 0.12.0
+
 ## 0.12.0
 
 - Neuer Papierkorb: ganze Notizen und einzelne Seiten löschen und wiederherstellen. Nichts wird automatisch gelöscht
