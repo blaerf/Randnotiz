@@ -2,6 +2,17 @@
 
 Jede Version hat einen Abschnitt. Die Pipeline übernimmt ihn als Text des Releases.
 
+## 0.9.0
+
+- Neues Werkzeug „Auswählen“: mit dem Stift ein Lasso um Handschrift ziehen; ausgewählt wird, was ganz darin liegt (alle vier Schreibwerkzeuge)
+- Ein Rahmen zeigt die Auswahl; im Rahmen ziehen verschiebt sie, am Seitenrand hält sie an
+- „Kopieren“ und „Einfügen“: auf derselben Seite, auf anderen Seiten und in anderen Notizen; die Kopie erscheint ausgewählt in der Mitte des sichtbaren Bereichs
+- Ist die Kopie größer als die Zielseite (kleine PDF-Seite), wird nichts eingefügt und ein Hinweis erscheint
+- Verschieben und Einfügen lassen sich als Ganzes rückgängig machen
+- Bilder, PDF-Seiten und Papiermuster werden nie ausgewählt
+- Das Menü „Einfügen“ (Leere Seite, PDF oder Bild) steht jetzt oben in der Titelzeile neben „Papier“
+- Dateiformat unverändert: Mit 0.9.0 bearbeitete Notizen öffnet auch 0.8.0
+
 ## 0.8.0
 
 - Papier für jede Seite: ohne Muster, liniert, kariert oder gepunktet (Knopf „Papier“ oben rechts)
