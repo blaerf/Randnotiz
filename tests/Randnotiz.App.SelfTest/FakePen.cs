@@ -13,7 +13,8 @@ namespace Randnotiz.App.SelfTest;
 internal sealed class FakePen : IDisposable
 {
     private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
-    private const int TabletId = 901, StylusId = 77;
+    private readonly int TabletId = 901, StylusId = 77;
+    private readonly TabletDeviceType _type;
     /// <summary>Mit dieser Kennung markiert Windows Mausmeldungen, die von einem Stift stammen.</summary>
     private const uint MouseMessageFromPen = 0xFF515700;
 
@@ -29,9 +30,12 @@ internal sealed class FakePen : IDisposable
     /// <param name="onlyWhileSending">true: Das Testtablett ist nur angemeldet, solange der Stift gerade etwas meldet.
     /// Öffnet WPF dazwischen ein neues Fenster (etwa einen Tooltip, der mit Fenstermanager beim Schweben erscheint),
     /// versucht es sonst, auch für das Testtablett Stiftkontexte anzulegen, und wirft in PenContexts.Enable.</param>
-    public FakePen(Window window, bool onlyWhileSending = false)
+    /// <param name="type">Touch: ein Finger statt des Stifts (eigenes Tablett), etwa um zu prüfen, dass Finger nichts auslösen.</param>
+    public FakePen(Window window, bool onlyWhileSending = false, TabletDeviceType type = TabletDeviceType.Stylus)
     {
         _onlyWhileSending = onlyWhileSending;
+        _type = type;
+        if (type == TabletDeviceType.Touch) (TabletId, StylusId) = (902, 78);
         _source = PresentationSource.FromVisual(window)!;
         _logic = GetStatic(WpfType("System.Windows.Input.StylusLogic"), "CurrentStylusLogic");
         if (_logic.GetType().Name != "WispLogic") throw new Exception("Unerwartete Stiftlogik: " + _logic.GetType());
@@ -55,9 +59,10 @@ internal sealed class FakePen : IDisposable
     public void Dispose()
     {
         Registered(LeaveRange);
-        _tabletList.Clear();
+        _tabletList.Remove(_tablet);
         Call(_logic, "UnregisterStylusDeviceCore", Get(_stylusImpl, "StylusDevice"));
-        Set(_logic, "_inputEnabled", false);
+        // Nur abschalten, wenn kein anderes Testgerät mehr da ist (ein Testfinger kann neben dem Teststift leben).
+        if (_tabletList.Count == 0 && !_onlyWhileSending) Set(_logic, "_inputEnabled", false);
     }
 
     public void Down(Point windowPosition) => Send("Down", windowPosition, 600);
@@ -73,6 +78,7 @@ internal sealed class FakePen : IDisposable
     /// <summary>Meldet das Tablett für die Dauer einer Eingabe an, wenn es sonst abgemeldet ist.</summary>
     private void Registered(Action action)
     {
+        Set(_logic, "_inputEnabled", true);
         if (!_onlyWhileSending || _tabletList.Contains(_tablet)) { action(); return; }
         _tabletList.Add(_tablet);
         try { action(); }
@@ -133,15 +139,15 @@ internal sealed class FakePen : IDisposable
 
     private static void Pump() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
 
-    private static object CreateTablet()
+    private object CreateTablet()
     {
         // Ein Gerätepunkt entspricht genau einem Bildpunkt.
         var sizes = Create("System.Windows.Input.TabletDeviceSizeInfo", new Size(4000, 4000), new Size(4000, 4000));
         var info = Create("System.Windows.Input.TabletDeviceInfo");
         Set(info, "Id", TabletId);
-        Set(info, "Name", "Testtablett");
+        Set(info, "Name", _type == TabletDeviceType.Touch ? "Testbildschirm" : "Testtablett");
         Set(info, "SizeInfo", sizes);
-        Set(info, "DeviceType", TabletDeviceType.Stylus);
+        Set(info, "DeviceType", _type);
         Set(info, "StylusPointProperties", new ReadOnlyCollection<StylusPointProperty>(
             [StylusPointProperties.X, StylusPointProperties.Y, StylusPointProperties.NormalPressure]));
         Set(info, "PressureIndex", 2);

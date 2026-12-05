@@ -14,7 +14,7 @@
           <Button DockPanel.Dock="Right" x:Name="InsertButton" Style="{StaticResource Flat}" Tag="{StaticResource IconInsert}" Click="OnInsertMenu" ToolTip="Leere Seite, PDF oder Bild" AutomationProperties.Name="Einfügen">
             <StackPanel Orientation="Horizontal"><TextBlock Text="Einfügen" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="4,0,-6,0" /></StackPanel>
           </Button>
-          <Button DockPanel.Dock="Right" x:Name="WhiteboardButton" Style="{StaticResource Flat}" Tag="{StaticResource IconWhiteboard}" Content="Whiteboard Mode" Click="OnWhiteboard" ToolTip="Diese Seite bildschirmfüllend beschreiben, nur mit einer kleinen schwebenden Werkzeugleiste" />
+          <Button DockPanel.Dock="Right" x:Name="WhiteboardButton" Style="{StaticResource Flat}" Tag="{StaticResource IconWhiteboard}" Content="Whiteboard Mode" Click="OnWhiteboard" ToolTip="Diese Seite bildschirmfüllend beschreiben. Werkzeuge: Stiftspitze lange aufsetzen." />
           <TextBlock DockPanel.Dock="Right" x:Name="Status" Style="{StaticResource SmallText}" VerticalAlignment="Center" TextAlignment="Right" Margin="12,0" MinWidth="130" />
           <TextBox x:Name="TitleBox" FontSize="21" FontWeight="SemiBold" MinHeight="56" MinWidth="120" Padding="8,0" VerticalContentAlignment="Center" Background="Transparent" BorderThickness="0" MaxLength="200" LostKeyboardFocus="OnTitleDone" KeyDown="OnTitleKey" AutomationProperties.Name="Titel" />
         </DockPanel>
@@ -118,7 +118,7 @@
         </Border>
       </ScrollViewer>
 
-      <!-- Schwebende Leiste im Whiteboard Mode; außerhalb der Leiste geht jede Berührung durch zur Notiz -->
+      <!-- Werkzeugrad im Whiteboard Mode (ab 0.13.0); geschlossen geht jede Berührung durch zur Notiz -->
       <local:WhiteboardOverlay x:Name="Whiteboard" Visibility="Collapsed" />
 
       <!-- Ein Menü für alle Schreibwerkzeuge; es zeigt die Werte des gewählten -->

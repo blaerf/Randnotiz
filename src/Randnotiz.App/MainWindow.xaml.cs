@@ -16,8 +16,6 @@ public partial class MainWindow : Window
     private readonly ToolSettings _tools;
     private readonly FolderStore _folders;
     private readonly Trash _trash;
-    /// <summary>Lage der Leiste im Whiteboard Mode; wie die Werkzeuge eine Einstellung dieses Geräts.</summary>
-    private readonly WhiteboardSettings _whiteboard;
     /// <summary>Fensterzustand vor dem Whiteboard Mode; null, solange er nicht aktiv ist.</summary>
     private (WindowState State, WindowStyle Style, ResizeMode Resize)? _beforeWhiteboard;
     /// <summary>Kopierte Handschrift für alle Notizen dieses Programmlaufs.</summary>
@@ -42,7 +40,6 @@ public partial class MainWindow : Window
         InitializeComponent();
         _store = store;
         _tools = new ToolSettings(Path.Combine(store.Root, "werkzeuge.json"));
-        _whiteboard = new WhiteboardSettings(Path.Combine(store.Root, "whiteboard.json"));
         _folders = new FolderStore(store);
         _trash = new Trash(store);
         _browse = new BrowseView(store, _folders, _trash);
@@ -229,7 +226,7 @@ public partial class MainWindow : Window
     private void ShowEditor(Note note)
     {
         SetFullScreen(false);
-        var editor = new EditorView(_store, note, _tools, _clipboard, _whiteboard);
+        var editor = new EditorView(_store, note, _tools, _clipboard);
         editor.WhiteboardChanged += SetFullScreen;
         editor.TrashPageRequested += async () => await TrashCurrentPageAsync(editor);
         editor.BackRequested += async () => await CloseEditorAsync();

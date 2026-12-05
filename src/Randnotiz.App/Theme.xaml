@@ -332,27 +332,4 @@
       <Setter.Value><DropShadowEffect BlurRadius="14" ShadowDepth="3" Direction="270" Opacity="0.22" /></Setter.Value>
     </Setter>
   </Style>
-  <!-- Whiteboard Mode (ab 0.11.0): kompakte Knöpfe der schwebenden Leiste. Größe und Inhalt setzt WhiteboardBar.
-       Hover und Druck als Style-Trigger, damit ein im Code gesetzter Hintergrund (gewähltes Werkzeug) Vorrang hat. -->
-  <Style x:Key="BarButton" TargetType="Button">
-    <Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="Transparent" />
-    <Setter Property="Foreground" Value="{StaticResource Ink}" />
-    <Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" />
-    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-    <Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" />
-    <Setter Property="Stylus.IsPressAndHoldEnabled" Value="False" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="Button">
-          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7">
-            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
-          </Border>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
-    <Style.Triggers>
-      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{StaticResource Hover}" /></Trigger>
-      <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{StaticResource Press}" /></Trigger>
-    </Style.Triggers>
-  </Style>
 </ResourceDictionary>

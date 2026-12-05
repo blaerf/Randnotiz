@@ -1,186 +1,221 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using Randnotiz.Core;
 
 namespace Randnotiz.App;
 
-/// <summary>Durchsichtige Ebene über der Notiz im Whiteboard Mode. Sie trägt die schwebende Leiste, lässt sie an der Lasche
-/// ziehen, andocken und ein- und ausklappen und hält sie immer ganz auf dem Bildschirm. Außerhalb der Leiste geht jede
-/// Berührung durch zur Notiz.</summary>
+/// <summary>Ebene über der Notiz im Whiteboard Mode (ab 0.13.0 mit Werkzeugrad statt Leiste).
+/// Geschlossen ist sie durchsichtig und nimmt keine Berührung an: Die Zeichenfläche bleibt frei.
+/// Offen trägt sie das Werkzeugrad und bei Bedarf daneben das Feld für Deckkraft und Stiftdruck. Dann fängt sie alles ab:
+/// Ein Tipp mit Stift oder Maus neben das Rad meldet <see cref="Dismissed"/> (beim Abheben, damit er nirgends schreibt),
+/// Finger und Handballen bewirken nichts.</summary>
 public sealed class WhiteboardOverlay : Canvas
 {
-    /// <summary>Erst ab dieser Bewegung (rund 1,5 mm) ist ein Druck auf die Lasche ein Ziehen und kein Antippen.</summary>
-    public const double DragThreshold = 8;
+    public const double PanelWidth = 330;
 
-    private BarDock _dock = BarDock.Top;
-    private double _x = double.NaN, _y = double.NaN;
-    /// <summary>Wiederherzustellende Lage, sobald die Ebene ihre Größe kennt. Leer: schon angewendet.</summary>
-    private (bool Pending, BarState? State) _restore;
-    private Point _press, _grab;
-    private bool _pressed, _dragging, _dragged;
+    private readonly Border _saveProblem;
+    private Point _requested;
+    private WheelPlacement _placement;
+    private bool _outsidePress;
 
-    public WhiteboardBar Bar { get; } = new();
+    public ToolWheel Wheel { get; } = new();
+    /// <summary>Feld für Deckkraft und Stiftdruck; öffnet sich mit einem Tipp auf die Mitte des Rads.</summary>
+    public Border Details { get; }
+    public TextBlock DetailsTitle { get; } = new() { FontSize = 19, FontWeight = FontWeights.SemiBold };
+    public Slider OpacitySlider { get; } = new() { Minimum = 10, Maximum = 100, TickFrequency = 5, IsSnapToTickEnabled = true, SmallChange = 5, LargeChange = 10 };
+    public TextBlock OpacityText { get; } = new() { Width = 70, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center, FontSize = 17 };
+    public CheckBox PressureSwitch { get; } = new();
 
-    /// <summary>Ziehen hat begonnen; offene Menüs sollen schließen.</summary>
-    public event Action? DragStarted;
+    public bool IsOpen { get; private set; }
+    public bool DetailsOpen => Details.Visibility == Visibility.Visible;
+    public WheelPlacement Placement => _placement;
 
-    /// <summary>Die Leiste ist ein- oder ausgeklappt worden.</summary>
-    public event Action? CollapsedChanged;
-
-    /// <summary>Der Nutzer hat Lage oder Klappzustand geändert; dann wird gespeichert. Ein Verschieben,
-    /// das nur der Bildschirmgröße folgt, meldet sich nicht: Auf dem alten Bildschirm stimmt die gemerkte Lage weiter.</summary>
-    public event Action<BarState>? StateChosen;
-
-    public BarDock Dock => _dock;
-    public BarState State => new(_dock, _x, _y, Bar.Collapsed);
-    public bool IsDragging => _dragging;
+    /// <summary>Tipp mit Stift oder Maus neben Rad und Feld: Werte übernehmen, Rad schließen.</summary>
+    public event Action? Dismissed;
 
     public WhiteboardOverlay()
     {
-        // Ohne Hintergrund nimmt die Ebene selbst keine Berührungen an.
         Background = null;
-        Children.Add(Bar);
-        Bar.Grip.PreviewMouseLeftButtonDown += OnGripDown;
-        Bar.Grip.PreviewMouseMove += OnGripMove;
-        Bar.Grip.PreviewStylusMove += OnGripStylusMove;
-        Bar.Grip.PreviewMouseLeftButtonUp += OnGripUp;
-        Bar.Grip.LostMouseCapture += (_, _) => EndDrag();
-        Bar.Grip.Click += OnGripClick;
+        Stylus.SetIsPressAndHoldEnabled(this, false);
+        Stylus.SetIsFlicksEnabled(this, false);
+        Stylus.SetIsTapFeedbackEnabled(this, false);
+        Stylus.SetIsTouchFeedbackEnabled(this, false);
+
+        Wheel.Visibility = Visibility.Collapsed;
+        Children.Add(Wheel);
+
+        AutomationProperties.SetName(OpacitySlider, "Deckkraft in Prozent");
+        AutomationProperties.SetName(PressureSwitch, "Stiftdruck");
+        PressureSwitch.Style = (Style)Application.Current.FindResource("Switch");
+        var opacityRow = new DockPanel();
+        DockPanel.SetDock(OpacityText, Dock.Right);
+        opacityRow.Children.Add(OpacityText);
+        opacityRow.Children.Add(OpacitySlider);
+        var pressureRow = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
+        DockPanel.SetDock(PressureSwitch, Dock.Right);
+        pressureRow.Children.Add(PressureSwitch);
+        pressureRow.Children.Add(new StackPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new TextBlock { Text = "Stiftdruck", FontWeight = FontWeights.SemiBold },
+                new TextBlock { Text = "Linienstärke an den Druck anpassen", Style = (Style)Application.Current.FindResource("SmallText"), FontSize = 15, TextWrapping = TextWrapping.Wrap },
+            },
+        });
+        Details = new Border
+        {
+            Style = (Style)Application.Current.FindResource("PopupCard"),
+            Margin = new Thickness(0),
+            Padding = new Thickness(20, 14, 20, 12),
+            Width = PanelWidth,
+            Visibility = Visibility.Collapsed,
+            Child = new StackPanel
+            {
+                Children =
+                {
+                    DetailsTitle,
+                    new TextBlock { Text = "Deckkraft", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 0) },
+                    opacityRow,
+                    new Border { Height = 1, Background = (Brush)Application.Current.FindResource("Line"), Margin = new Thickness(0, 8, 0, 4) },
+                    pressureRow,
+                },
+            },
+        };
+        AutomationProperties.SetName(Details, "Deckkraft und Stiftdruck");
+        Children.Add(Details);
+
+        // Rotes „!“ oben rechts, solange nicht gespeichert werden kann (die Statuszeile ist ausgeblendet). Nimmt keine Berührung an.
+        _saveProblem = new Border
+        {
+            Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Background = new SolidColorBrush(Color.FromRgb(0xC4, 0x2B, 0x1C)),
+            Visibility = Visibility.Collapsed, IsHitTestVisible = false,
+            Child = new TextBlock { Text = "!", Foreground = Brushes.White, FontWeight = FontWeights.Bold, FontSize = 18, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+        };
+        AutomationProperties.SetName(_saveProblem, "Nicht gespeichert");
+        Children.Add(_saveProblem);
+
         SizeChanged += (_, _) => Arrange();
-        Bar.SizeChanged += (_, _) => Arrange();
+        Details.SizeChanged += (_, _) => Arrange();
     }
 
-    /// <summary>Stellt die gemerkte Lage wieder her; null heißt Startlage (oben in der Mitte).</summary>
-    public void Restore(BarState? state)
+    public void ShowSaveProblem(bool show) => _saveProblem.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>Öffnet das Rad möglichst mit der Mitte an dieser Stelle (Koordinaten der Ebene).</summary>
+    public void Open(Point at)
     {
-        _restore = (true, state);
+        _requested = at;
+        IsOpen = true;
+        _outsidePress = false;
+        Background = Brushes.Transparent; // fängt jetzt alles ab, was nicht Rad oder Feld trifft
+        Wheel.Visibility = Visibility.Visible;
+        Details.Visibility = Visibility.Collapsed;
         Arrange();
     }
 
-    /// <summary>Hält die Leiste ganz auf dem Bildschirm, etwa nach Drehen oder anderer Skalierung.</summary>
+    public void Close()
+    {
+        IsOpen = false;
+        _outsidePress = false;
+        Background = null;
+        Wheel.Visibility = Visibility.Collapsed;
+        Details.Visibility = Visibility.Collapsed;
+        if (IsStylusCaptured) ReleaseStylusCapture();
+        if (IsMouseCaptured) ReleaseMouseCapture();
+    }
+
+    public void ShowDetails(bool show)
+    {
+        Details.Visibility = show && IsOpen ? Visibility.Visible : Visibility.Collapsed;
+        Arrange();
+    }
+
+    /// <summary>Hält Rad und Feld ganz auf dem Bildschirm, auch nach Drehen oder anderer Skalierung. Die Aufrufstelle bleibt gemerkt.</summary>
     private void Arrange()
     {
-        if (ActualWidth < 1 || ActualHeight < 1) return;
-        if (_restore.Pending)
-        {
-            var state = _restore.State;
-            _restore = (false, null);
-            if (state is null)
-            {
-                Bar.IsVertical = false;
-                Bar.Collapsed = false;
-                state = BarLayout.Start(Measure().Width, ActualWidth);
-            }
-            _dock = state.Dock;
-            Bar.IsVertical = BarLayout.IsVertical(_dock);
-            Bar.Collapsed = state.Collapsed;
-            (_x, _y) = (state.X, state.Y);
-        }
-        Place(_x, _y, remember: false);
+        if (ActualWidth >= 1) SetLeft(_saveProblem, ActualWidth - 30 - WheelGeometry.Margin);
+        SetTop(_saveProblem, WheelGeometry.Margin);
+        if (!IsOpen || ActualWidth < 1 || ActualHeight < 1) return;
+        _placement = WheelGeometry.Place(_requested.X, _requested.Y, ActualWidth, ActualHeight);
+        var r = WheelGeometry.Radius * _placement.Scale;
+        Wheel.RenderTransform = _placement.Scale < 1 ? new ScaleTransform(_placement.Scale, _placement.Scale) : Transform.Identity;
+        SetLeft(Wheel, _placement.CenterX - r);
+        SetTop(Wheel, _placement.CenterY - r);
+        if (!DetailsOpen) return;
+        Details.Measure(new Size(PanelWidth, double.PositiveInfinity));
+        var (left, top) = WheelGeometry.PlacePanel(_placement, PanelWidth, Details.DesiredSize.Height, ActualWidth, ActualHeight);
+        SetLeft(Details, left);
+        SetTop(Details, top);
     }
 
-    private Size Measure()
+    // --- Tipp daneben; Finger sperren ---
+
+    private static bool IsTouch(StylusDevice? d) => d?.TabletDevice?.Type == TabletDeviceType.Touch;
+
+    protected override void OnPreviewStylusDown(StylusDownEventArgs e)
     {
-        Bar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        return Bar.DesiredSize;
+        // Finger und Handballen: weder Rad noch Feld bedienen, nichts schließen, die Ansicht nicht verschieben.
+        if (IsOpen && IsTouch(e.StylusDevice)) e.Handled = true;
+        base.OnPreviewStylusDown(e);
     }
 
-    /// <param name="remember">false: nur für die Anzeige verschieben, die gewünschte Lage bleibt gemerkt.</param>
-    private void Place(double x, double y, bool remember = true)
+    protected override void OnPreviewStylusMove(StylusEventArgs e)
     {
-        var size = Measure();
-        var (left, top) = BarLayout.Place(_dock, x, y, size.Width, size.Height, ActualWidth, ActualHeight);
-        SetLeft(Bar, left);
-        SetTop(Bar, top);
-        if (remember) (_x, _y) = (left, top);
+        if (IsOpen && IsTouch(e.StylusDevice)) e.Handled = true;
+        base.OnPreviewStylusMove(e);
     }
 
-    // --- Lasche: ziehen oder antippen ---
-    // Aufsetzen und Abheben kommen für Maus, Stift und Finger als Mausereignisse an, genau wie bei allen anderen Knöpfen;
-    // der Knopf hält die Eingabe fest, solange gedrückt ist. Bewegungen von Stift und Finger nimmt die Lasche aber aus deren
-    // eigenen Ereignissen: Die davon abgeleiteten Mausbewegungen bleiben an der Aufsetzstelle stehen, bis Windows „gezogen“
-    // meldet. Wie bei der Schreibfläche zählen Mausereignisse deshalb nur von der echten Maus (ohne StylusDevice).
-    // Nichts davon gilt als erledigt, damit WPF den Klick des Knopfs richtig abschließt.
-
-    private void OnGripDown(object s, MouseButtonEventArgs e)
+    protected override void OnPreviewStylusUp(StylusEventArgs e)
     {
-        _press = e.GetPosition(this);
-        _grab = e.GetPosition(Bar);
-        _pressed = true;
-        _dragging = _dragged = false;
+        if (IsOpen && IsTouch(e.StylusDevice)) e.Handled = true;
+        base.OnPreviewStylusUp(e);
     }
 
-    private void OnGripMove(object s, MouseEventArgs e)
+    protected override void OnPreviewTouchDown(TouchEventArgs e) { if (IsOpen) e.Handled = true; base.OnPreviewTouchDown(e); }
+    protected override void OnPreviewTouchMove(TouchEventArgs e) { if (IsOpen) e.Handled = true; base.OnPreviewTouchMove(e); }
+    protected override void OnPreviewTouchUp(TouchEventArgs e) { if (IsOpen) e.Handled = true; base.OnPreviewTouchUp(e); }
+
+    protected override void OnStylusDown(StylusDownEventArgs e)
     {
-        if (e.StylusDevice is null && e.LeftButton == MouseButtonState.Pressed) DragTo(e.GetPosition(this));
+        base.OnStylusDown(e);
+        if (!IsOpen || e.OriginalSource != this || IsTouch(e.StylusDevice)) return;
+        _outsidePress = true;
+        CaptureStylus();
     }
 
-    private void OnGripStylusMove(object s, StylusEventArgs e)
+    protected override void OnStylusUp(StylusEventArgs e)
     {
-        if (!e.InAir) DragTo(e.GetPosition(this));
+        base.OnStylusUp(e);
+        if (IsTouch(e.StylusDevice)) return;
+        if (IsStylusCaptured) ReleaseStylusCapture();
+        FinishOutside();
     }
 
-    private void DragTo(Point pen)
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
-        if (!_pressed) return;
-        if (!_dragging)
-        {
-            if ((pen - _press).Length < DragThreshold) return;
-            _dragging = _dragged = true;
-            DragStarted?.Invoke();
-        }
-        MoveTo(pen);
+        base.OnMouseLeftButtonDown(e);
+        if (e.StylusDevice is not null || !IsOpen || e.OriginalSource != this) return;
+        _outsidePress = true;
+        CaptureMouse();
+        e.Handled = true;
     }
 
-    private void OnGripUp(object s, MouseButtonEventArgs e)
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
-        if (_dragging && e.StylusDevice is null) MoveTo(e.GetPosition(this));
-        EndDrag();
-        // Der Klick des Knopfs folgt gleich auf dieses Ereignis (oder gar nicht, wenn der Stift nicht mehr auf der Lasche ist).
-        // Danach darf der Merker nicht stehen bleiben, sonst schluckte er etwa einen späteren Klick per Tastatur.
-        if (_dragged) Dispatcher.BeginInvoke(() => _dragged = false, System.Windows.Threading.DispatcherPriority.Input);
+        base.OnMouseLeftButtonUp(e);
+        if (e.StylusDevice is not null) return;
+        if (IsMouseCaptured) ReleaseMouseCapture();
+        FinishOutside();
     }
 
-    private void EndDrag()
+    private void FinishOutside()
     {
-        _pressed = false;
-        if (!_dragging) return;
-        _dragging = false;
-        StateChosen?.Invoke(State);
-    }
-
-    /// <summary>Ein Tipp ohne Ziehen klappt ein oder aus; nach dem Ziehen kommt der Klick des Knopfs noch nach und zählt nicht.</summary>
-    private void OnGripClick(object s, RoutedEventArgs e)
-    {
-        if (_dragged)
-        {
-            _dragged = false;
-            return;
-        }
-        SetCollapsed(!Bar.Collapsed);
-    }
-
-    public void SetCollapsed(bool collapsed)
-    {
-        if (Bar.Collapsed == collapsed) return;
-        Bar.Collapsed = collapsed;
-        CollapsedChanged?.Invoke();
-        Place(_x, _y);
-        StateChosen?.Invoke(State);
-    }
-
-    /// <summary>Die Lasche bleibt unter dem Stift. Kippt die Leiste beim Andocken, bleibt der Griffpunkt in der Lasche.</summary>
-    private void MoveTo(Point pen)
-    {
-        var dock = BarLayout.DockWhileDragging(pen.X, pen.Y, ActualWidth, ActualHeight, _dock);
-        if (dock != _dock)
-        {
-            _dock = dock;
-            Bar.IsVertical = BarLayout.IsVertical(dock);
-        }
-        var grip = Bar.GripExtent;
-        var grab = new Point(Math.Min(_grab.X, grip.Width - 1), Math.Min(_grab.Y, grip.Height - 1));
-        Place(pen.X - grab.X, pen.Y - grab.Y);
+        if (!_outsidePress) return;
+        _outsidePress = false;
+        if (IsOpen) Dismissed?.Invoke();
     }
 }

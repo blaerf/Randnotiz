@@ -27,6 +27,9 @@ public sealed class InkSurface : Border
     private sealed class PenRenderer : DynamicRenderer
     {
         public volatile bool Suspended;
+        /// <summary>Der laufende Kontakt hat das Werkzeugrad geöffnet: nichts mehr dazuzeichnen. Die schon gezeichnete
+        /// Spur entfernt der DynamicRenderer wie immer nach dem Abheben; die Schreibfläche übernimmt sie nicht als Strich.</summary>
+        public volatile bool Held;
         public volatile int Kind; // InkKind; volatile geht nur mit int
         public volatile bool UsePressure = true;
         private volatile int[] _touchTablets = [];
@@ -37,11 +40,12 @@ public sealed class InkSurface : Border
 
         protected override void OnStylusDown(RawStylusInput raw)
         {
+            Held = false;
             _active = !Suspended && !_touchTablets.Contains(raw.TabletDeviceId);
             if (_active) WithToolPressure(raw, base.OnStylusDown);
         }
 
-        protected override void OnStylusMove(RawStylusInput raw) { if (_active) WithToolPressure(raw, base.OnStylusMove); }
+        protected override void OnStylusMove(RawStylusInput raw) { if (_active && !Held) WithToolPressure(raw, base.OnStylusMove); }
 
         protected override void OnStylusUp(RawStylusInput raw)
         {
@@ -89,12 +93,23 @@ public sealed class InkSurface : Border
     private bool _usePressure = true;
     private InkKind _kind = InkKind.Pen;
     private bool _menuOpen;
+    /// <summary>Langer Druck mit der Stiftspitze (nur im Whiteboard Mode, ab 0.13.0).</summary>
+    private readonly HoldWatcher _hold = new();
+    /// <summary>Auswahl beim Aufsetzen; ein langer Druck stellt sie wieder her.</summary>
+    private Guid[] _selectionAtDown = [];
 
     public event Action? GestureStarted, GestureEnded;
 
     /// <summary>Ein Menü ist offen und soll schließen. Die Berührung, die das auslöst, schreibt nicht.</summary>
     public event Action? DismissRequested;
     public event Action<Vector>? PanRequested;
+
+    /// <summary>Die Stiftspitze lag lange still (nur wenn <see cref="HoldOpensWheel"/>). Was der Kontakt bis dahin bewirkt hat,
+    /// ist schon zurückgenommen. Die Stelle ist in Koordinaten von <see cref="ViewportElement"/>.</summary>
+    public event Action<Point>? HoldDetected;
+
+    /// <summary>Whiteboard Mode: Ein langer Druck mit der Stiftspitze öffnet das Werkzeugrad, statt zu schreiben.</summary>
+    public bool HoldOpensWheel { get; set; }
 
     /// <summary>Ein anderes oder kein Objekt ist gewählt, oder die Seite hat sich geändert.</summary>
     public event Action? SelectedObjectChanged;
@@ -129,6 +144,7 @@ public sealed class InkSurface : Border
         _presenter.AttachVisuals(_pen.RootVisual, _pen.DrawingAttributes);
         Loaded += (_, _) => _pen.RefreshTablets();
         UpdateAttributes();
+        _hold.Held += OnHold;
     }
 
     public NotePage? Page
@@ -353,6 +369,7 @@ public sealed class InkSurface : Border
 
     public void FinishInput()
     {
+        _hold.Stop();
         if (_gesture is not { } gesture) return;
         _gesture = null;
         if (_mouseStroke is not null) _presenter.Strokes.Remove(_mouseStroke);
@@ -363,6 +380,33 @@ public sealed class InkSurface : Border
         if (gesture == InkTool.Select) FinishSelect();
         _points.Clear();
         GestureEnded?.Invoke();
+    }
+
+    /// <summary>Nimmt zurück, was der laufende Kontakt bewirkt hat: kein Strich, Radiertes und Verschobenes wieder wie vorher,
+    /// ein angefangenes Lasso weg, die Auswahl wie beim Aufsetzen. Für den langen Druck, der das Werkzeugrad öffnet.</summary>
+    private void CancelInput()
+    {
+        if (_gesture is not { } gesture) return;
+        _gesture = null;
+        if (_mouseStroke is not null) _presenter.Strokes.Remove(_mouseStroke);
+        _mouseStroke = null;
+        _points.Clear();
+        if (gesture is InkTool.Eraser or InkTool.Select) Editor!.CancelGestures();
+        if (gesture == InkTool.Select)
+        {
+            _moveFrom = null;
+            _lasso.Clear();
+            _selection.ShowLasso([]);
+            SelectStrokes(_selectionAtDown);
+        }
+        GestureEnded?.Invoke();
+    }
+
+    private void OnHold(Point viewport)
+    {
+        _pen.Held = true;
+        CancelInput();
+        HoldDetected?.Invoke(viewport);
     }
 
     /// <summary>Verschieben endet als ein Undo-Schritt; ein Lasso wählt, was ganz darin liegt (auch nichts).</summary>
@@ -408,12 +452,18 @@ public sealed class InkSurface : Border
         if (!IsPen(e.StylusDevice)) return;
         CaptureStylus();
         var tool = e.Inverted ? InkTool.Eraser : _tool;
+        _selectionAtDown = [.. _selected];
         Begin(tool, Read(e), e.GetPosition(ViewportElement));
+        // Geschrieben wird sofort; erst wenn der Stift lange still liegt, wird daraus der Aufruf des Werkzeugrads.
+        // Das Stiftende radiert immer, Finger kommen hier gar nicht an.
+        if (HoldOpensWheel && !e.Inverted && _gesture is not null) _hold.Start(e.GetPosition(ViewportElement));
     }
 
     protected override void OnStylusMove(StylusEventArgs e)
     {
         base.OnStylusMove(e);
+        if (_hold.Armed && IsPen(e.StylusDevice) && ViewportElement is { } viewport)
+            _hold.Move(e.GetStylusPoints(viewport).Select(p => new Point(p.X, p.Y)));
         if (_gesture is null || !IsPen(e.StylusDevice)) return;
         Continue(Read(e), e.GetPosition(ViewportElement));
         e.Handled = true;
@@ -423,6 +473,7 @@ public sealed class InkSurface : Border
     {
         base.OnStylusUp(e);
         if (!IsPen(e.StylusDevice)) return;
+        _hold.Stop();
         if (_gesture is not null)
         {
             Continue(Read(e), e.GetPosition(ViewportElement));

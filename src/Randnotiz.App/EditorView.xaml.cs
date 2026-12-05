@@ -48,9 +48,9 @@ public partial class EditorView : UserControl
     /// <summary>Seite und Maßstab, für die der Hintergrund schon gezeichnet ist.</summary>
     private (NotePage Page, double Scale)? _drawnBackground;
     private bool _closed, _saveFailed, _updatingPageList;
-    /// <summary>Gemerkte Lage der schwebenden Leiste; gehört wie die Werkzeuge zum Gerät.</summary>
-    private readonly WhiteboardSettings _whiteboardSettings;
     private bool _whiteboard;
+    /// <summary>Langer Druck mit der Stiftspitze neben dem Blatt (grauer Bereich) im Whiteboard Mode.</summary>
+    private readonly HoldWatcher _deskHold = new();
 
     public event Action? BackRequested, ImportRequested, PlaceRequested, TrashPageRequested;
     /// <summary>PDF-Export der Notiz; true heißt mit Papiermuster.</summary>
@@ -63,11 +63,10 @@ public partial class EditorView : UserControl
     public bool BackgroundReady { get; private set; }
     public bool IsWhiteboard => _whiteboard;
 
-    public EditorView(NoteStore store, Note note, ToolSettings tools, InkClipboard clipboard, WhiteboardSettings whiteboard)
+    public EditorView(NoteStore store, Note note, ToolSettings tools, InkClipboard clipboard)
     {
         InitializeComponent();
         _tools = tools;
-        _whiteboardSettings = whiteboard;
         _clipboard = clipboard;
         _editor = new NoteEditor(note);
         _saver = new AutoSaver(store, _editor);
@@ -106,12 +105,7 @@ public partial class EditorView : UserControl
             Scroller.ScrollToVerticalOffset(Scroller.VerticalOffset - d.Y);
         };
         Surface.ViewportElement = Scroller;
-        Whiteboard.Bar.ToolTapped += OnWhiteboardTool;
-        Whiteboard.Bar.ArrowTapped += OnWhiteboardArrow;
-        Whiteboard.Bar.CloseRequested += LeaveWhiteboard;
-        Whiteboard.DragStarted += CloseMenus;
-        Whiteboard.CollapsedChanged += CloseMenus;
-        Whiteboard.StateChosen += state => _whiteboardSettings.Save(state);
+        WireToolWheel();
 
         TitleBox.Text = note.Title;
         CreateSwatches();
@@ -145,7 +139,7 @@ public partial class EditorView : UserControl
         {
             await _saver.SaveAsync();
             _saveFailed = false;
-            Whiteboard.Bar.ShowSaveProblem(false);
+            Whiteboard.ShowSaveProblem(false);
             if (_saver.IsDirty) _saveTimer.Start();
             else Status.Text = "Gespeichert";
             return !_saver.IsDirty;
@@ -153,7 +147,7 @@ public partial class EditorView : UserControl
         catch (Exception e)
         {
             _saveFailed = true;
-            Whiteboard.Bar.ShowSaveProblem(true); // im Whiteboard Mode ist die Statuszeile ausgeblendet
+            Whiteboard.ShowSaveProblem(true); // im Whiteboard Mode ist die Statuszeile ausgeblendet
             Status.Text = "Nicht gespeichert!";
             Status.ToolTip = e.Message;
             if (!_closed) _saveTimer.Start(); // erneut versuchen
@@ -476,7 +470,6 @@ public partial class EditorView : UserControl
         {
             PenMenuTitle.Text = ToolName(kind) + " einstellen";
             PlacePenMenu(kind);
-            Whiteboard.Bar.ShowColor(kind, setting.Argb);
             foreach (RadioButton swatch in Swatches.Children) swatch.IsChecked = (uint)swatch.Tag == setting.Rgb;
             WidthSlider.Minimum = range.MinWidthMm;
             WidthSlider.Maximum = range.MaxWidthMm;
@@ -486,6 +479,7 @@ public partial class EditorView : UserControl
             ShowValues(setting);
         }
         finally { _showingTool = false; }
+        ShowWheel();
     }
 
     private void ShowValues(ToolSetting setting)
@@ -501,8 +495,8 @@ public partial class EditorView : UserControl
         _tools.Set(kind, change(_tools[kind]));
         var setting = _tools[kind];
         Surface.SetPen(kind, setting.Argb, (float)(setting.WidthMm * UnitsPerMillimeter), setting.Pressure);
-        Whiteboard.Bar.ShowColor(kind, setting.Argb);
         ShowValues(setting);
+        ShowWheel();
     }
 
     // Regler lassen das Menü offen: Man stellt oft Stärke und Deckkraft nacheinander ein.
@@ -580,7 +574,7 @@ public partial class EditorView : UserControl
             : SelectTool.IsChecked == true ? InkTool.Select
             : InkTool.Pen;
         ShowHintBars();
-        Whiteboard.Bar.Select(writing);
+        ShowWheel();
         ShowObjectHint();
         _selectionMessage = null;
         ShowSelectionHint();
@@ -594,9 +588,10 @@ public partial class EditorView : UserControl
         SelectionBar.Visibility = !_whiteboard && Surface.Tool == InkTool.Select ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    // --- Whiteboard Mode (ab 0.11.0) ---
+    // --- Whiteboard Mode (ab 0.11.0; Werkzeugrad statt Leiste ab 0.13.0) ---
     // Nur eine andere Ansicht derselben Notiz: Seite, Maße, Striche, Objekte und Vorlagen bleiben unverändert.
     // Das Blatt passt sich wie sonst an die nun größere Fläche an; außerhalb des Blatts wird nicht geschrieben.
+    // Keine dauerhafte Leiste: Ein langer Druck mit der Stiftspitze öffnet das Werkzeugrad an dieser Stelle.
 
     private void OnWhiteboard(object s, RoutedEventArgs e) => EnterWhiteboard();
 
@@ -607,27 +602,34 @@ public partial class EditorView : UserControl
         CommitTitle();
         CloseMenus();
         _whiteboard = true;
-        // Die Leiste kennt nur die vier Schreibwerkzeuge. War ein anderes gewählt, gilt das zuletzt benutzte Schreibwerkzeug.
-        if (CheckedWritingTool() is null) ToolButton(_tools.Current).IsChecked = true;
+        // Das Rad kennt die vier Schreibwerkzeuge, den Radierer und „Auswählen“. War „Blatt bewegen“ oder „Objekte“ gewählt,
+        // gilt das zuletzt benutzte Schreibwerkzeug.
+        if (HandTool.IsChecked == true || ObjectTool.IsChecked == true) ToolButton(_tools.Current).IsChecked = true;
         if (TitleBox.IsKeyboardFocusWithin) Keyboard.ClearFocus();
         Header.Visibility = Visibility.Collapsed;
         Sidebar.Visibility = Visibility.Collapsed;
         ShowHintBars();
-        foreach (var kind in Enum.GetValues<InkKind>()) Whiteboard.Bar.ShowColor(kind, _tools[kind].Argb);
-        Whiteboard.Bar.Select(CheckedWritingTool());
-        Whiteboard.Bar.ShowSaveProblem(_saveFailed);
+        Whiteboard.Close();
+        Whiteboard.ShowSaveProblem(_saveFailed);
         Whiteboard.Visibility = Visibility.Visible;
-        Whiteboard.Restore(_whiteboardSettings.Bar);
+        Surface.HoldOpensWheel = true;
+        // Kein Rechtsklick-Halten von Windows neben dem Blatt; auf dem Blatt ist es seit jeher aus. Nur im Whiteboard Mode.
+        Stylus.SetIsPressAndHoldEnabled(Desk, false);
         WhiteboardChanged?.Invoke(true);
     }
 
-    /// <summary>Zurück zur normalen Ansicht derselben Notiz und Seite. Ein Strich, der gerade entsteht, wird noch übernommen.</summary>
+    /// <summary>Zurück zur normalen Ansicht derselben Notiz und Seite. Ein Strich, der gerade entsteht, wird noch übernommen;
+    /// Einstellungen aus dem Rad sind schon übernommen (wie beim Tipp daneben).</summary>
     public void LeaveWhiteboard()
     {
         if (!_whiteboard) return;
         FinishInput();
+        CloseWheel();
         CloseMenus();
         _whiteboard = false;
+        _deskHold.Stop();
+        Surface.HoldOpensWheel = false;
+        Desk.ClearValue(Stylus.IsPressAndHoldEnabledProperty);
         Whiteboard.Visibility = Visibility.Collapsed;
         Header.Visibility = Visibility.Visible;
         Sidebar.Visibility = Visibility.Visible;
@@ -638,52 +640,130 @@ public partial class EditorView : UserControl
         WhiteboardChanged?.Invoke(false);
     }
 
-    /// <summary>Das Einstellungsmenü hängt am Werkzeugknopf; im Whiteboard Mode am Feld der Leiste, zur Bildschirmmitte hin.</summary>
+    /// <summary>Das Einstellungsmenü der normalen Ansicht hängt am Werkzeugknopf.</summary>
     private void PlacePenMenu(InkKind kind)
     {
-        if (!_whiteboard)
+        PenMenu.PlacementTarget = ToolButton(kind);
+        PenMenu.Placement = PlacementMode.Bottom;
+    }
+
+    /// <summary>Grauer Bereich um das Blatt, darüber liegt die Ebene des Werkzeugrads.</summary>
+    private Grid Desk => (Grid)Scroller.Parent;
+
+    public bool IsWheelOpen => Whiteboard.IsOpen;
+
+    private void WireToolWheel()
+    {
+        var wheel = Whiteboard.Wheel;
+        wheel.SetColors([.. Colors.Select(c => (c.Argb & 0xFFFFFF, c.Name))]);
+        Surface.HoldDetected += OpenWheel;
+        wheel.ToolChosen += ChooseFromWheel;
+        // Farbe und Stärke gelten sofort für das aktive Werkzeug und werden gespeichert; das Rad bleibt offen.
+        wheel.ColorChosen += rgb => ChangeSetting(s => s with { Rgb = rgb });
+        wheel.WidthChosen += mm => ChangeSetting(s => s with { WidthMm = mm });
+        wheel.CenterTapped += () =>
         {
-            PenMenu.PlacementTarget = ToolButton(kind);
-            PenMenu.Placement = PlacementMode.Bottom;
-            return;
-        }
-        PenMenu.PlacementTarget = Whiteboard.Bar.FieldFor(kind);
-        PenMenu.Placement = Whiteboard.Dock switch
-        {
-            BarDock.Bottom => PlacementMode.Top,
-            BarDock.Left => PlacementMode.Right,
-            BarDock.Right => PlacementMode.Left,
-            _ => PlacementMode.Bottom,
+            Whiteboard.ShowDetails(!Whiteboard.DetailsOpen);
+            ShowWheel();
         };
+        wheel.CloseTapped += LeaveWhiteboard;
+        Whiteboard.Dismissed += CloseWheel;
+        Whiteboard.OpacitySlider.ValueChanged += (_, e) => ChangeSetting(t => t with { Opacity = (int)Math.Round(e.NewValue) });
+        Whiteboard.PressureSwitch.Checked += (_, _) => ChangeSetting(t => t with { Pressure = true });
+        Whiteboard.PressureSwitch.Unchecked += (_, _) => ChangeSetting(t => t with { Pressure = false });
+
+        // Neben dem Blatt öffnet ein langer Druck das Rad ebenfalls; schreiben kann man dort ohnehin nicht.
+        _deskHold.Held += OpenWheel;
+        Desk.AddHandler(StylusDownEvent, new StylusDownEventHandler(OnDeskStylusDown), true);
+        Desk.AddHandler(StylusMoveEvent, new StylusEventHandler(OnDeskStylusMove), true);
+        Desk.AddHandler(StylusUpEvent, new StylusEventHandler((_, _) => _deskHold.Stop()), true);
+        // Maus: Rechtsklick öffnet das Rad (nur echte Maus; beim Stift ist das Rechtsklick-Halten von Windows im Modus aus).
+        Desk.PreviewMouseRightButtonUp += OnDeskRightClick;
     }
 
-    /// <summary>Wie in der normalen Leiste: Der erste Tipp wählt das Werkzeug, der zweite öffnet seine Einstellungen.</summary>
-    private void OnWhiteboardTool(InkKind kind)
+    /// <summary>Kontakte auf dem Blatt wertet die Schreibfläche selbst aus, solche auf dem offenen Rad dessen Ebene.</summary>
+    private bool OnDesk(object source) => source is DependencyObject d && !Surface.IsAncestorOf(d) && d != Surface && !Whiteboard.IsAncestorOf(d) && d != Whiteboard;
+
+    private void OnDeskStylusDown(object s, StylusDownEventArgs e)
     {
-        if (CheckedWritingTool() == kind)
-        {
-            PlacePenMenu(kind);
-            ToggleMenu(PenMenu);
-            return;
-        }
-        CloseMenus();
-        ToolButton(kind).IsChecked = true;
+        if (!_whiteboard || Whiteboard.IsOpen || e.Inverted || e.StylusDevice?.TabletDevice?.Type != TabletDeviceType.Stylus || !OnDesk(e.OriginalSource)) return;
+        _deskHold.Start(e.GetPosition(Whiteboard));
     }
 
-    /// <summary>Der Pfeil öffnet die Einstellungen sofort, auch für ein noch nicht gewähltes Werkzeug (und wählt es dabei).</summary>
-    private void OnWhiteboardArrow(InkKind kind)
+    private void OnDeskStylusMove(object s, StylusEventArgs e)
     {
-        PlacePenMenu(kind);
-        if (CheckedWritingTool() == kind)
-        {
-            ToggleMenu(PenMenu);
-            return;
-        }
-        // Derselbe Tipp hat das Menü eines anderen Werkzeugs vielleicht gerade geschlossen; dieses hier soll trotzdem aufgehen.
+        if (_deskHold.Armed && !e.InAir) _deskHold.Move(e.GetStylusPoints(Whiteboard).Select(p => new Point(p.X, p.Y)));
+    }
+
+    private void OnDeskRightClick(object s, MouseButtonEventArgs e)
+    {
+        if (!_whiteboard || e.StylusDevice is not null || Whiteboard.IsOpen) return;
+        FinishInput();
+        OpenWheel(e.GetPosition(Whiteboard));
+        e.Handled = true;
+    }
+
+    /// <summary>Öffnet das Rad möglichst mit der Mitte an dieser Stelle (Koordinaten der Radebene).</summary>
+    public void OpenWheel(Point at)
+    {
+        if (!_whiteboard || _closed) return;
         CloseMenus();
-        ToolButton(kind).IsChecked = true;
-        PenMenu.IsOpen = true;
-        Surface.MenuOpen = true;
+        Whiteboard.Open(at);
+        ShowWheel();
+    }
+
+    /// <summary>Tipp neben das Rad: Alle Änderungen sind schon übernommen; das Werkzeug bleibt gewählt.</summary>
+    private void CloseWheel()
+    {
+        if (Whiteboard.IsOpen) Whiteboard.Close();
+    }
+
+    private WheelTool CurrentWheelTool()
+        => EraserTool.IsChecked == true ? WheelTool.Eraser
+            : SelectTool.IsChecked == true ? WheelTool.Lasso
+            : CheckedWritingTool() switch
+            {
+                InkKind.Pencil => WheelTool.Pencil,
+                InkKind.Fountain => WheelTool.Fountain,
+                InkKind.Highlighter => WheelTool.Highlighter,
+                _ => WheelTool.Pen,
+            };
+
+    /// <summary>Zeigt im offenen Rad das aktive Werkzeug mit seinen gespeicherten Werten.</summary>
+    private void ShowWheel()
+    {
+        if (Whiteboard is null || !Whiteboard.IsOpen) return;
+        var kind = CheckedWritingTool();
+        var setting = kind is { } k ? _tools[k] : null;
+        if (setting is null) Whiteboard.ShowDetails(false);
+        Whiteboard.Wheel.Show(CurrentWheelTool(), kind, setting, Whiteboard.DetailsOpen);
+        if (setting is null) return;
+        _showingTool = true;
+        try
+        {
+            Whiteboard.DetailsTitle.Text = ToolName(kind!.Value) + ": Deckkraft und Druck";
+            Whiteboard.OpacitySlider.Value = setting.Opacity;
+            Whiteboard.OpacityText.Text = setting.Opacity + " %";
+            Whiteboard.PressureSwitch.IsChecked = setting.Pressure;
+        }
+        finally { _showingTool = false; }
+    }
+
+    /// <summary>Werkzeug antippen wählt es und schließt das Rad. Änderungen am vorigen Werkzeug bleiben bei diesem
+    /// (Entscheidung des Nutzers vom 05.12.2026); das neue schreibt mit seinen eigenen Werten.</summary>
+    private void ChooseFromWheel(WheelTool tool)
+    {
+        CloseWheel();
+        var button = tool switch
+        {
+            WheelTool.Eraser => EraserTool,
+            WheelTool.Lasso => SelectTool,
+            WheelTool.Pencil => PencilTool,
+            WheelTool.Fountain => FountainTool,
+            WheelTool.Highlighter => HighlighterTool,
+            _ => PenTool,
+        };
+        button.IsChecked = true;
     }
 
     // --- Handschrift auswählen, kopieren, einfügen ---
@@ -769,6 +849,7 @@ public partial class EditorView : UserControl
         base.OnPreviewKeyDown(e);
         if (e.Key == Key.Escape)
         {
+            CloseWheel();
             CloseMenus();
             Surface.ClearSelection();
         }
