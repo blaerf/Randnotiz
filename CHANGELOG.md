@@ -2,6 +2,13 @@
 
 Jede Version hat einen Abschnitt. Die Pipeline übernimmt ihn als Text des Releases.
 
+## 0.13.1
+
+- Werkzeugrad im Whiteboard Mode lässt sich leichter öffnen: Das Rutschen der Spitze beim Aufsetzen und leichtes Zittern beim Halten zählen nicht mehr als Strich
+- Ein kurzer Strich mit anschließender Denkpause bei aufgesetztem Stift öffnet das Rad nicht mehr
+- Werte nach einer Messung auf dem Surface: 0,6 s halten, höchstens etwa 2 mm vom Aufsetzpunkt, danach höchstens etwa 1,5 mm Zittern
+- Sonst wie 0.13.0; Dateiformat unverändert
+
 ## 0.13.0
 
 - Whiteboard Mode ohne dauerhafte Leiste: Die Zeichenfläche bleibt frei. Werkzeuge und Einstellungen stecken in einem runden Werkzeugrad
