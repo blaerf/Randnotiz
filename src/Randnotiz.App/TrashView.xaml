@@ -1,0 +1,23 @@
+<UserControl x:Class="Randnotiz.App.TrashView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Papierkorb (ab 0.12.0): je Eintrag eine Karte mit Vorschau, Art, Herkunft, Löschzeitpunkt und zwei großen Knöpfen -->
+  <DockPanel Margin="24,22,12,0">
+    <DockPanel DockPanel.Dock="Top" Margin="8,0,20,6">
+      <Button x:Name="EmptyButton" DockPanel.Dock="Right" Tag="{StaticResource IconDelete}" Content="Papierkorb leeren" Padding="22,6" Click="OnEmpty" ToolTip="Alle Einträge endgültig löschen, mit Rückfrage" />
+      <TextBlock Style="{StaticResource PageTitle}" Text="Papierkorb" VerticalAlignment="Center" />
+    </DockPanel>
+    <TextBlock DockPanel.Dock="Top" Style="{StaticResource SmallText}" TextWrapping="Wrap" Margin="8,0,20,14"
+               Text="Gelöschte Notizen und Seiten bleiben hier, bis du sie endgültig löschst. Randnotiz löscht nichts von selbst." />
+    <Border x:Name="ResultBar" DockPanel.Dock="Top" Visibility="Collapsed" Background="{StaticResource AccentSoft}" CornerRadius="8" Padding="16,4,6,4" Margin="8,0,20,14">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconClose}" Margin="0" Click="OnHideResult" AutomationProperties.Name="Hinweis schließen" />
+        <TextBlock x:Name="ResultText" FontSize="18" TextWrapping="Wrap" VerticalAlignment="Center" />
+      </DockPanel>
+    </Border>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" PanningMode="VerticalOnly" Focusable="False">
+      <StackPanel Margin="0,0,12,24">
+        <TextBlock x:Name="EmptyText" FontSize="20" Foreground="{StaticResource MutedInk}" Margin="8,60" HorizontalAlignment="Center" TextWrapping="Wrap" Text="Der Papierkorb ist leer." />
+        <StackPanel x:Name="Entries" />
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

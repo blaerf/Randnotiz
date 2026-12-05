@@ -52,7 +52,7 @@ public partial class EditorView : UserControl
     private readonly WhiteboardSettings _whiteboardSettings;
     private bool _whiteboard;
 
-    public event Action? BackRequested, ImportRequested, PlaceRequested;
+    public event Action? BackRequested, ImportRequested, PlaceRequested, TrashPageRequested;
     /// <summary>PDF-Export der Notiz; true heißt mit Papiermuster.</summary>
     public event Action<bool>? ExportRequested;
     /// <summary>Whiteboard Mode an (true) oder aus; das Hauptfenster füllt dann den Bildschirm bzw. gibt ihn wieder frei.</summary>
@@ -125,9 +125,20 @@ public partial class EditorView : UserControl
 
     // --- Speichern ---
 
+    /// <summary>Während eine Seite in den Papierkorb kommt, darf nichts anderes die Notiz schreiben.</summary>
+    private bool _savingPaused;
+
+    public void PauseSaving(bool paused)
+    {
+        _savingPaused = paused;
+        if (paused) _saveTimer.Stop();
+        else if (_saver.IsDirty) _saveTimer.Start();
+    }
+
     public async Task<bool> SaveAsync()
     {
         _saveTimer.Stop();
+        if (_savingPaused) return false;
         CommitTitle();
         _saveTimer.Stop();
         try
@@ -245,6 +256,29 @@ public partial class EditorView : UserControl
     private void OnPageLast(object s, RoutedEventArgs e) => MoveCurrentPage(Note.Pages.Count - 1);
     private void OnDuplicatePage(object s, RoutedEventArgs e) => DuplicateCurrentPage();
 
+    private void OnTrashPage(object s, RoutedEventArgs e)
+    {
+        FinishInput(); // ein Strich, der gerade entsteht, gehört noch zu dieser Seite und kommt mit in den Papierkorb
+        CloseMenus();
+        TrashPageRequested?.Invoke();
+    }
+
+    /// <summary>Die Seite liegt im Papierkorb (MainWindow.TrashCurrentPageAsync): aus der Anzeige nehmen und die Seite an ihrer Stelle zeigen.</summary>
+    public void RemoveTrashedPage(NotePage page, NotePage? replacement, TrashEntry entry)
+    {
+        var index = Note.Pages.IndexOf(page);
+        Surface.ClearSelection();
+        _editor.RemoveTrashedPage(page, replacement);
+        UndoButton.IsEnabled = _editor.CanUndo;
+        ShowPage(Math.Min(index, Note.Pages.Count - 1));
+        TrashHint.Text = replacement is null
+            ? $"Seite {entry.PageNumber} liegt im Papierkorb. Wiederherstellen: Übersicht › Papierkorb."
+            : "Die Seite liegt im Papierkorb. Die Notiz hat dafür eine neue leere Seite. Wiederherstellen: Übersicht › Papierkorb.";
+        TrashBar.Visibility = Visibility.Visible;
+    }
+
+    private void OnHideTrashHint(object s, RoutedEventArgs e) => TrashBar.Visibility = Visibility.Collapsed;
+
     /// <summary>Stellt die angezeigte Seite an eine neue Stelle; sie bleibt angezeigt.
     /// Am Rand (etwa „Hoch“ auf der ersten Seite) ändert sich nichts; die Knöpfe sind dort ohnehin gesperrt.</summary>
     public void MoveCurrentPage(int newIndex)
@@ -289,6 +323,9 @@ public partial class EditorView : UserControl
         PageUpButton.ToolTip = alone ?? (isFirst ? "Diese Seite steht schon am Anfang." : $"Seite {number} eine Stelle nach oben");
         PageDownButton.ToolTip = alone ?? (isLast ? "Diese Seite steht schon am Ende." : $"Seite {number} eine Stelle nach unten");
         PageLastButton.ToolTip = alone ?? (isLast ? "Diese Seite steht schon am Ende." : $"Seite {number} ans Ende stellen");
+        TrashPageButton.ToolTip = count == 1
+            ? "Diese Seite in den Papierkorb legen. Die Notiz bleibt und bekommt eine neue leere Seite."
+            : $"Seite {number} in den Papierkorb legen. Wiederherstellen über Übersicht › Papierkorb.";
     }
 
     private IReadOnlyList<PageItem> PageItems => PageList.ItemsSource as IReadOnlyList<PageItem> ?? [];
@@ -553,6 +590,7 @@ public partial class EditorView : UserControl
     private void ShowHintBars()
     {
         ObjectBar.Visibility = !_whiteboard && Surface.Tool == InkTool.Objects ? Visibility.Visible : Visibility.Collapsed;
+        if (_whiteboard) TrashBar.Visibility = Visibility.Collapsed;
         SelectionBar.Visibility = !_whiteboard && Surface.Tool == InkTool.Select ? Visibility.Visible : Visibility.Collapsed;
     }
 

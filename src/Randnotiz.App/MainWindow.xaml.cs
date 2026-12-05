@@ -15,6 +15,7 @@ public partial class MainWindow : Window
     /// <summary>Gemerkte Werkzeugeinstellungen; liegen neben den Notizen, gehören aber zu diesem Gerät und nicht in die Sicherung.</summary>
     private readonly ToolSettings _tools;
     private readonly FolderStore _folders;
+    private readonly Trash _trash;
     /// <summary>Lage der Leiste im Whiteboard Mode; wie die Werkzeuge eine Einstellung dieses Geräts.</summary>
     private readonly WhiteboardSettings _whiteboard;
     /// <summary>Fensterzustand vor dem Whiteboard Mode; null, solange er nicht aktiv ist.</summary>
@@ -32,6 +33,8 @@ public partial class MainWindow : Window
 
     public BackupFlow Backup { get; }
     public ExportFlow Export { get; }
+    public TrashFlow TrashActions { get; }
+    public BrowseView Browse => _browse;
 
     public MainWindow(NoteStore store)
     {
@@ -41,7 +44,8 @@ public partial class MainWindow : Window
         _tools = new ToolSettings(Path.Combine(store.Root, "werkzeuge.json"));
         _whiteboard = new WhiteboardSettings(Path.Combine(store.Root, "whiteboard.json"));
         _folders = new FolderStore(store);
-        _browse = new BrowseView(store, _folders);
+        _trash = new Trash(store);
+        _browse = new BrowseView(store, _folders, _trash);
         _browse.Library.NewRequested += CreateNote;
         _browse.Library.ImportRequested += async () => { if (PickImport() is { } file) await ImportAsNoteAsync(file); };
         _browse.Library.OpenRequested += OpenNote;
@@ -50,6 +54,10 @@ public partial class MainWindow : Window
         _browse.RestoreRequested += async () => await Backup.RestoreAsync();
         Export = new ExportFlow(this, store, _browse);
         _browse.Library.ExportRequested += async notes => await Export.ExportAsync(notes);
+        TrashActions = new TrashFlow(this, _trash, _folders, _browse);
+        _browse.TrashView.RestoreRequested += async item => await TrashActions.RestoreAsync(item);
+        _browse.TrashView.DeleteRequested += async item => await TrashActions.DeleteAsync(item);
+        _browse.TrashView.EmptyRequested += async items => await TrashActions.EmptyAsync(items);
         ShowLibrary();
     }
 
@@ -223,6 +231,7 @@ public partial class MainWindow : Window
         SetFullScreen(false);
         var editor = new EditorView(_store, note, _tools, _clipboard, _whiteboard);
         editor.WhiteboardChanged += SetFullScreen;
+        editor.TrashPageRequested += async () => await TrashCurrentPageAsync(editor);
         editor.BackRequested += async () => await CloseEditorAsync();
         editor.ImportRequested += async () => { if (PickImport() is { } file) await ImportIntoOpenAsync(file); };
         editor.PlaceRequested += async () => { if (PickImport() is { } file) await PlaceOnOpenAsync(file); };
@@ -234,6 +243,27 @@ public partial class MainWindow : Window
         };
         _browse.Library.StopLoading();
         Host.Content = editor;
+    }
+
+    /// <summary>Legt die angezeigte Seite in den Papierkorb. Vorher wird alles gespeichert, auch ein Strich, der gerade entsteht;
+    /// klappt das nicht, bleibt die Seite. Die letzte Seite bekommt eine leere Ersatzseite mit ihrem Papier, die Notiz bleibt.</summary>
+    public async Task TrashCurrentPageAsync(EditorView editor)
+    {
+        if (_busy || editor.IsClosed) return;
+        editor.FinishInput();
+        if (!await editor.SaveAllAsync())
+        {
+            MessageBox.Show(this, "Die Notiz konnte nicht gespeichert werden. Die Seite bleibt deshalb, wo sie ist.", "Randnotiz", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        var note = editor.Note;
+        var page = note.Pages[editor.PageIndex];
+        var replacement = note.Pages.Count == 1 ? NotePage.Blank(page.Background is null ? page.Paper : PaperPattern.Plain) : null;
+        editor.PauseSaving(true);
+        TrashEntry? entry;
+        try { entry = await RunBusyAsync("Seite wird in den Papierkorb gelegt …", () => _trash.TrashPage(note, page, _folders, replacement)); }
+        finally { editor.PauseSaving(false); }
+        if (entry is not null && !editor.IsClosed) editor.RemoveTrashedPage(page, replacement, entry);
     }
 
     /// <summary>Whiteboard Mode: Fenster ohne Rahmen und Titelzeile über den ganzen Bildschirm, auch über die Taskleiste.

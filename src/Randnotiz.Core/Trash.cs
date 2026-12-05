@@ -423,7 +423,10 @@ public sealed class Trash(NoteStore store)
         if (!Directory.Exists(trash.Dir)) return;
         TryDeleteDirectory(trash.WorkDir);
         TryDeleteDirectory(trash.GoneDir);
-        foreach (var id in trash.EntryIds().ToList())
+        List<Guid> ids;
+        try { ids = [.. trash.EntryIds()]; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; } // der Papierkorb bleibt dann leer angezeigt
+        foreach (var id in ids)
         {
             try { trash.Settle(id); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or RandnotizException)

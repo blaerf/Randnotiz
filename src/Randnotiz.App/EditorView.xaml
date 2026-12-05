@@ -58,6 +58,14 @@
       </DockPanel>
     </Border>
 
+    <!-- Hinweis, nachdem eine Seite in den Papierkorb kam (ab 0.12.0) -->
+    <Border x:Name="TrashBar" DockPanel.Dock="Top" Visibility="Collapsed" Background="{StaticResource AccentSoft}" Padding="16,2,12,2">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconClose}" Click="OnHideTrashHint" AutomationProperties.Name="Hinweis schließen" />
+        <TextBlock x:Name="TrashHint" VerticalAlignment="Center" FontSize="17" TextWrapping="Wrap" />
+      </DockPanel>
+    </Border>
+
     <!-- Seitenleiste -->
     <Border x:Name="Sidebar" DockPanel.Dock="Left" Width="196" Background="{StaticResource Frame}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
       <DockPanel>
@@ -72,6 +80,8 @@
             <Button x:Name="PageLastButton" Style="{StaticResource StackedButton}" Tag="{StaticResource IconLast}" Content="Ende" Click="OnPageLast" />
           </UniformGrid>
           <Button x:Name="DuplicatePageButton" Tag="{StaticResource IconCopy}" Content="Duplizieren" Click="OnDuplicatePage" ToolTip="Vollständige Kopie dieser Seite direkt dahinter anlegen und öffnen" />
+          <!-- ab 0.12.0: unter den übrigen Seitenknöpfen, damit es nicht mit „Duplizieren“ verwechselt wird -->
+          <Button x:Name="TrashPageButton" Style="{StaticResource StackedButton}" Tag="{StaticResource IconDelete}" Content="In den Papierkorb" Margin="3,10,3,3" Click="OnTrashPage" ToolTip="Diese Seite in den Papierkorb legen. Wiederherstellen über Übersicht › Papierkorb." />
         </StackPanel>
       </Border>
       <ListBox x:Name="PageList" Background="Transparent" BorderThickness="0" Padding="0,8" SelectionChanged="OnPageSelected" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.PanningMode="VerticalOnly" ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Seiten">

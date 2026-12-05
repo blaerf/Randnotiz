@@ -22,7 +22,12 @@ public partial class App : Application
             Shutdown();
             return;
         }
-        try { RestoreSession.RecoverAfterCrash(DataRoot); }
+        try
+        {
+            RestoreSession.RecoverAfterCrash(DataRoot);
+            // Danach: Ein angefangener Papierkorbübergang wird nach dem Zustand der Notizen abgeschlossen oder zurückgenommen.
+            Trash.Recover(new NoteStore(DataRoot));
+        }
         catch (RandnotizException problem)
         {
             MessageBox.Show(problem.Message, "Randnotiz", MessageBoxButton.OK, MessageBoxImage.Error);

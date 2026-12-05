@@ -4,10 +4,13 @@ using Randnotiz.Core;
 namespace Randnotiz.App;
 
 /// <summary>Anlegen, Umbenennen, Verschieben und Löschen in der Übersicht, jeweils mit seinem Dialog.</summary>
-public sealed class LibraryActions(NoteStore notes, FolderStore folders, DialogPresenter dialogs)
+public sealed class LibraryActions(NoteStore notes, FolderStore folders, Trash trash, DialogPresenter dialogs, Func<Task> stopPreviews)
 {
     /// <summary>Ordner oder Notizen haben sich geändert.</summary>
     public event Action? Changed;
+
+    /// <summary>Eine Notiz liegt jetzt im Papierkorb; der Text sagt welche und wo sie zu finden ist.</summary>
+    public event Action<string>? Notice;
 
     /// <summary>Der offene Dialog, sonst null.</summary>
     public FrameworkElement? OpenDialog => dialogs.Open;
@@ -40,10 +43,23 @@ public sealed class LibraryActions(NoteStore notes, FolderStore folders, DialogP
         var choices = new List<ActionDialog.Choice>();
         if (note.Error is null) choices.Add(new("Rename", "Umbenennen", "IconPen"));
         choices.Add(new("Move", "In Ordner verschieben", "IconFolder"));
+        choices.Add(new("Trash", "In den Papierkorb", "IconDelete"));
         var choice = await ShowAsync(new ActionDialog($"Notiz „{note.Title}“", choices));
         if (choice == "Rename")
             await ShowAsync(new NameDialog("Notiz umbenennen", note.Title, Note.MaxTitleLength, "Umbenennen", title => notes.Rename(note.Id, title)));
         if (choice == "Move") await MoveNoteAsync(note);
+        if (choice == "Trash") await TrashNoteAsync(note);
+    }
+
+    /// <summary>Legt die Notiz ohne weitere Rückfrage in den Papierkorb: Sie lässt sich von dort vollständig zurückholen.
+    /// Die Wahl im Menü ist schon ein eigener, bewusster Schritt.</summary>
+    private async Task TrashNoteAsync(NoteSummary note)
+    {
+        // Unter Windows ließe sich der Notizordner nicht verschieben, solange die Vorschau daraus liest.
+        await stopPreviews();
+        var done = false;
+        await ApplyAsync(() => { trash.TrashNote(note.Id, folders); done = true; });
+        if (done) Notice?.Invoke($"„{note.Title}“ liegt jetzt im Papierkorb. Dort lässt sie sich wiederherstellen.");
     }
 
     private Task RenameFolderAsync(NoteFolder folder)

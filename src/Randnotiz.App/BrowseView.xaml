@@ -4,6 +4,10 @@
     <DockPanel x:Name="Pane" DockPanel.Dock="Left" Width="300" ClipToBounds="True">
       <Button DockPanel.Dock="Top" Style="{StaticResource Flat}" Tag="{StaticResource IconMenu}" Margin="8,8,8,6" Padding="13,6" HorizontalAlignment="Left" Click="OnTogglePane" AutomationProperties.Name="Leiste ein- oder ausklappen" />
       <RadioButton x:Name="SettingsItem" DockPanel.Dock="Bottom" Style="{StaticResource NavItem}" GroupName="Nav" Tag="{StaticResource IconSettings}" Content="Einstellungen" Margin="8,4,8,12" Checked="OnSettings" AutomationProperties.Name="Einstellungen" />
+      <!-- Papierkorb (ab 0.12.0): fest unten über den Einstellungen, damit er bei vielen Ordnern nicht wegscrollt -->
+      <RadioButton x:Name="TrashNav" DockPanel.Dock="Bottom" Style="{StaticResource NavItem}" GroupName="Nav" Tag="{StaticResource IconDelete}" Margin="8,4,8,0" Checked="OnTrash" AutomationProperties.Name="Papierkorb">
+        <DockPanel><TextBlock x:Name="TrashCount" DockPanel.Dock="Right" Style="{StaticResource SmallText}" Margin="12,0,0,0" VerticalAlignment="Center" /><TextBlock Text="Papierkorb" /></DockPanel>
+      </RadioButton>
       <ScrollViewer VerticalScrollBarVisibility="Auto" PanningMode="VerticalOnly" Focusable="False">
         <StackPanel>
           <RadioButton x:Name="AllItem" Style="{StaticResource NavItem}" GroupName="Nav" Tag="{StaticResource IconNote}" Content="Alle Notizen" Checked="OnAll" Click="OnNavClick" AutomationProperties.Name="Alle Notizen" />

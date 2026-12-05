@@ -120,6 +120,13 @@
         </WrapPanel>
       </Grid>
     </DockPanel>
+    <!-- Hinweis nach „In den Papierkorb“ (ab 0.12.0) -->
+    <Border x:Name="NoticeBar" DockPanel.Dock="Top" Visibility="Collapsed" Background="{StaticResource AccentSoft}" CornerRadius="8" Padding="16,4,6,4" Margin="5,0,17,12">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconClose}" Margin="0" Click="OnHideNotice" AutomationProperties.Name="Hinweis schließen" />
+        <TextBlock x:Name="NoticeText" FontSize="18" TextWrapping="Wrap" VerticalAlignment="Center" />
+      </DockPanel>
+    </Border>
     <Border x:Name="KeyboardArea" DockPanel.Dock="Bottom" Visibility="Collapsed" Margin="0,6,12,8" MaxWidth="900">
       <local:ScreenKeyboard x:Name="Keyboard" />
     </Border>

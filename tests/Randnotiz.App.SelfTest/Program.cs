@@ -74,6 +74,14 @@ public static class Program
                 app.Shutdown();
                 return;
             }
+            if (args.Length > 1 && args[1] == "papierkorb")
+            {
+                // Schneller Lauf nur für den Papierkorb (ab 0.12.0)
+                try { await TrashUiTests.Run(_out); Check(_unhandled.Count == 0, "kein unbehandelter Fehler: " + string.Join(" | ", _unhandled.Select(x => x.Message))); code = 0; Console.WriteLine("SELFTEST OK"); }
+                catch (Exception e) { Console.WriteLine("SELFTEST FEHLER\n" + e + "\nUnbehandelt: " + string.Join("\n", _unhandled)); }
+                app.Shutdown();
+                return;
+            }
             if (args.Length > 1 && args[1] == "rahmen")
             {
                 // Schneller Lauf nur für die Rahmen-Prüfung
@@ -82,7 +90,7 @@ public static class Program
                 app.Shutdown();
                 return;
             }
-            try { await Run(); await CloseTests.Run(_out); await PenToolbarTests.Run(_out); await ObjectTests.Run(_out); await FolderTests.Run(_out); await BackupTests.Run(_out); await ExportTests.Run(_out); await FocusFrameTests.Run(_out); await ToolTests.Run(_out); await PaperUiTests.Run(_out); await LassoUiTests.Run(_out); await PageOrderUiTests.Run(_out); Check(_unhandled.Count == 0, "kein unbehandelter Fehler: " + string.Join(" | ", _unhandled.Select(x => x.Message))); code = 0; Console.WriteLine("SELFTEST OK"); }
+            try { await Run(); await CloseTests.Run(_out); await PenToolbarTests.Run(_out); await ObjectTests.Run(_out); await FolderTests.Run(_out); await BackupTests.Run(_out); await ExportTests.Run(_out); await FocusFrameTests.Run(_out); await ToolTests.Run(_out); await PaperUiTests.Run(_out); await LassoUiTests.Run(_out); await PageOrderUiTests.Run(_out); await TrashUiTests.Run(_out); Check(_unhandled.Count == 0, "kein unbehandelter Fehler: " + string.Join(" | ", _unhandled.Select(x => x.Message))); code = 0; Console.WriteLine("SELFTEST OK"); }
             catch (Exception e) { Console.WriteLine("SELFTEST FEHLER\n" + e + "\nUnbehandelt: " + string.Join("\n", _unhandled)); }
             app.Shutdown();
         };

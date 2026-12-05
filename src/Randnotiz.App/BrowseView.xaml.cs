@@ -14,22 +14,27 @@ public partial class BrowseView : UserControl
 
     private readonly SettingsView _settings = new();
     private readonly FolderStore _folders;
+    private readonly Trash _trash;
     private RadioButton _lastNotesItem;
 
     public LibraryView Library { get; }
+    public TrashView TrashView { get; }
     public LibraryActions Actions { get; }
     public DialogPresenter Dialogs { get; }
 
     public event Action? BackupRequested, RestoreRequested;
 
-    public BrowseView(NoteStore store, FolderStore folders)
+    public BrowseView(NoteStore store, FolderStore folders, Trash trash)
     {
         InitializeComponent();
         _folders = folders;
+        _trash = trash;
         Library = new LibraryView(store, folders);
+        TrashView = new TrashView(trash);
         Dialogs = new DialogPresenter(DialogHost, Main);
-        Actions = new LibraryActions(store, folders, Dialogs);
+        Actions = new LibraryActions(store, folders, trash, Dialogs, () => Library.StopLoadingAsync());
         Actions.Changed += Reload;
+        Actions.Notice += Library.ShowNotice;
         Library.FolderOpened += OpenFolder;
         Library.FolderMenuRequested += async id => await Actions.FolderMenuAsync(id);
         Library.NoteMenuRequested += async note => await Actions.NoteMenuAsync(note);
@@ -44,11 +49,20 @@ public partial class BrowseView : UserControl
     /// <summary>Zeigt die Übersicht mit dem zuletzt gewählten Bereich.</summary>
     public void ShowNotes() => _lastNotesItem.IsChecked = true;
 
-    /// <summary>Liest Ordner und Notizen neu ein.</summary>
+    /// <summary>Zeigt den Papierkorb.</summary>
+    public void ShowTrash() => TrashNav.IsChecked = true;
+
+    public bool IsShowingTrash => Section.Content == TrashView;
+
+    /// <summary>Liest Ordner, Notizen und Papierkorb neu ein.</summary>
     public void Reload()
     {
         ShowFolderTree();
         Library.Reload();
+        var count = _trash.List().Count;
+        TrashCount.Text = count == 0 ? "" : count.ToString();
+        AutomationProperties.SetName(TrashNav, count == 0 ? "Papierkorb, leer" : $"Papierkorb, {count} Einträge");
+        if (IsShowingTrash) TrashView.Reload();
     }
 
     public void OpenFolder(Guid id)
@@ -95,6 +109,7 @@ public partial class BrowseView : UserControl
     private void ShowLibrary(RadioButton item, LibraryScope scope)
     {
         _lastNotesItem = item;
+        Library.HideNotice();
         Library.Scope = scope;
         Section.Content = Library;
     }
@@ -121,4 +136,12 @@ public partial class BrowseView : UserControl
 
     private async void OnNewFolder(object s, RoutedEventArgs e) => await Actions.CreateFolderAsync(null);
     private void OnSettings(object s, RoutedEventArgs e) => Section.Content = _settings;
+
+    private void OnTrash(object s, RoutedEventArgs e)
+    {
+        Library.StopLoading();
+        TrashView.HideResult();
+        TrashView.Reload();
+        Section.Content = TrashView;
+    }
 }

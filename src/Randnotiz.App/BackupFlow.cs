@@ -38,9 +38,14 @@ public sealed class BackupFlow(MainWindow window, NoteStore store, FolderStore f
         if (damaged.Count > 0 && !await AskWithoutDamagedAsync(damaged)) return;
 
         var without = damaged.Select(n => n.Id).ToHashSet();
-        var result = await RunAsync("Sicherung wird erstellt …", failed, () => $"{Notes(BackupWriter.Write(store, folders, path, without))} gesichert.");
+        var result = await RunAsync("Sicherung wird erstellt …", failed, () =>
+        {
+            var notes = BackupWriter.Write(store, folders, path, without);
+            var trashed = new Trash(store).List().Count(i => i.Error is null && !without.Contains(i.Id));
+            return $"{Notes(notes)} gesichert" + (trashed > 0 ? $", dazu {Entries(trashed)} aus dem Papierkorb." : ".");
+        });
         if (result is null) return;
-        if (damaged.Count > 0) result += $" Nicht enthalten: {Notes(damaged.Count)}, weil nicht lesbar.";
+        if (damaged.Count > 0) result += $" Nicht enthalten, weil nicht lesbar: {string.Join(", ", damaged.Select(n => n.Title))}.";
         await Dialogs.TellAsync("Sicherung erstellt", $"{result}\n{path}");
     }
 
@@ -53,7 +58,8 @@ public sealed class BackupFlow(MainWindow window, NoteStore store, FolderStore f
         if (session is null) return;
         // Bei gleichem Inhalt gibt es nichts zu entscheiden: Die aktuelle Notiz bleibt.
         var same = session.Conflicts.Where(c => c.HasSameContent).ToList();
-        if (await AskVersionsAsync([.. session.Conflicts.Except(same)]) is not { } replaceById) return;
+        // Abweichende Notizen und Notizen, die hier im Papierkorb liegen, in einer Folge mit „Zurück“.
+        if (await AskVersionsAsync([.. session.Conflicts.Except(same), .. session.TrashedNotes]) is not { } replaceById) return;
         foreach (var conflict in same) replaceById[conflict.Current.Id] = false;
         if (!await Dialogs.AskAsync("Jetzt wiederherstellen?", Summarize(session, replaceById, same.Count), "Wiederherstellen")) return;
 
@@ -88,17 +94,25 @@ public sealed class BackupFlow(MainWindow window, NoteStore store, FolderStore f
 
     private static string Summarize(RestoreSession session, Dictionary<Guid, bool> replaceById, int sameCount)
     {
-        var replaced = replaceById.Count(x => x.Value);
-        return $"Sicherung vom {session.Created.LocalDateTime:dd.MM.yyyy, HH:mm}\n\n"
+        var trashed = session.TrashedNotes.Select(c => c.Current.Id).ToHashSet();
+        var replaced = replaceById.Count(x => x.Value && !trashed.Contains(x.Key));
+        var taken = replaceById.Count(x => x.Value && trashed.Contains(x.Key));
+        var kept = replaceById.Count(x => !x.Value && !trashed.Contains(x.Key)) - sameCount;
+        var text = $"Sicherung vom {session.Created.LocalDateTime:dd.MM.yyyy, HH:mm}\n\n"
             + $"Neu dazu: {Notes(session.NewNotes.Count)}\n"
             + $"Aus der Sicherung ersetzt: {Notes(replaced)}\n"
-            + $"Aktuelle Fassung behalten: {Notes(replaceById.Count - replaced - sameCount)}\n"
-            + $"Schon gleich: {Notes(sameCount)}\n"
-            + $"Neue Ordner: {session.NewFolderCount}\n\n"
-            + "Alle anderen Notizen bleiben unverändert.";
+            + $"Aktuelle Fassung behalten: {Notes(kept)}\n"
+            + $"Schon gleich: {Notes(sameCount)}\n";
+        if (trashed.Count > 0)
+            text += $"Aus dem Papierkorb wieder aktiv: {Notes(taken)}, übersprungen: {Notes(trashed.Count - taken)}\n";
+        if (session.NewTrashEntries + session.SameTrashEntries > 0)
+            text += $"In den Papierkorb: {Entries(session.NewTrashEntries)}, schon dort: {Entries(session.SameTrashEntries)}\n";
+        return text + $"Neue Ordner: {session.NewFolderCount}\n\n"
+            + "Alle anderen Notizen und der übrige Papierkorb bleiben unverändert.";
     }
 
     private static string Notes(int count) => count == 1 ? "1 Notiz" : $"{count} Notizen";
+    private static string Entries(int count) => count == 1 ? "1 Eintrag" : $"{count} Einträge";
 
     /// <summary>Arbeitet im Hintergrund. Einen Fehler zeigt ein Dialog, dann ist das Ergebnis null.</summary>
     private async Task<T?> RunAsync<T>(string text, string failedTitle, Func<T> work) where T : class

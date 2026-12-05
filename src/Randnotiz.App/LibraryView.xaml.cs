@@ -286,6 +286,16 @@ public partial class LibraryView : UserControl
 
     public void ClearSearch() => SearchBox.Clear();
 
+    public void ShowNotice(string text)
+    {
+        NoticeText.Text = text;
+        NoticeBar.Visibility = Visibility.Visible;
+    }
+
+    public void HideNotice() => NoticeBar.Visibility = Visibility.Collapsed;
+
+    private void OnHideNotice(object s, RoutedEventArgs e) => HideNotice();
+
     private void OnClearSearch(object s, RoutedEventArgs e) => ClearSearch();
 
     private void OnKeyboard(object s, RoutedEventArgs e)
