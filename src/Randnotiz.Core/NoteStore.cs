@@ -166,6 +166,23 @@ public sealed class NoteStore(string root)
         return name;
     }
 
+    /// <summary>Die Seitenkennungen in der gespeicherten note.json, ohne Striche zu lesen.</summary>
+    internal IReadOnlyList<Guid> PageIdsOf(Guid id)
+    {
+        try
+        {
+            lock (_writeLock) return [.. ReadNoteFile(id).Pages.Select(p => p.Id)];
+        }
+        catch (Exception e) when (e is not RandnotizException)
+        {
+            throw new RandnotizException("Die Notiz kann nicht gelesen werden. Die Dateien bleiben unverändert.\n" + e.Message, e);
+        }
+    }
+
+    /// <summary>Die Vorlagen (PDF, Bild), die diese Seiten als Hintergrund oder Objekt benutzen.</summary>
+    internal static IEnumerable<string> AssetsOf(IEnumerable<NotePage> pages)
+        => pages.SelectMany(p => p.Objects.Select(o => o.Source).Append(p.Background)).OfType<PageBackground>().Select(b => b.Asset).Distinct();
+
     /// <summary>Alle Dateien, die zu einer Notiz gehören, relativ zu ihrem Ordner.
     /// Wirft, wenn etwas fehlt oder nicht lesbar ist. Nicht mehr benutzte Vorlagen gehören nicht dazu.</summary>
     internal IReadOnlyList<string> CheckedFiles(Guid id) => [.. ReadFiles(id).Select(f => f.Name)];
@@ -176,7 +193,7 @@ public sealed class NoteStore(string root)
         lock (_writeLock)
         {
             var note = Load(id);
-            var assets = note.Pages.SelectMany(p => p.Objects.Select(o => o.Source).Append(p.Background)).OfType<PageBackground>().Select(b => b.Asset).Distinct();
+            var assets = AssetsOf(note.Pages);
             var names = new List<string> { "note.json" };
             names.AddRange(note.Pages.Select(p => $"ink/{p.Id:N}.json"));
             names.AddRange(assets.Select(a => "assets/" + a));
@@ -207,7 +224,7 @@ public sealed class NoteStore(string root)
         }
     }
 
-    private string InkPath(Guid noteId, Guid pageId) => Path.Combine(NoteDir(noteId), "ink", pageId.ToString("N") + ".json");
+    internal string InkPath(Guid noteId, Guid pageId) => Path.Combine(NoteDir(noteId), "ink", pageId.ToString("N") + ".json");
 
     private NoteFile ReadNoteFile(Guid id)
     {

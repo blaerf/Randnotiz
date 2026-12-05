@@ -73,7 +73,8 @@ internal sealed class BackupReader : IDisposable
         foreach (var file in manifest.Files)
         {
             if (file is not { Path: not null, Sha256: not null, Size: >= 0 }) throw new InvalidDataException("Ungültiger Eintrag im Verzeichnis");
-            if (file.Path != BackupFormat.FoldersEntry && BackupFormat.NoteOf(file.Path) is null) throw new InvalidDataException("Unerwartete Datei: " + file.Path);
+            if (file.Path != BackupFormat.FoldersEntry && BackupFormat.NoteOf(file.Path) is null && BackupFormat.TrashOf(file.Path) is null) throw new InvalidDataException("Unerwartete Datei: " + file.Path);
+            if (BackupFormat.TrashOf(file.Path) is not null && manifest.Schema < BackupFormat.SchemaWithTrash) throw new InvalidDataException("Unerwartete Datei: " + file.Path);
         }
         List<string> expected = [.. manifest.Files.Select(f => f.Path), BackupFormat.ManifestEntry, BackupFormat.ManifestHashEntry];
         if (!expected.Contains(BackupFormat.FoldersEntry)) throw new InvalidDataException("Die Ordner fehlen");

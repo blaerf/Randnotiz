@@ -141,17 +141,18 @@ public sealed class FolderStore
     /// <summary>Notizen, die in dieser Ordnerdatei einem Ordner zugeordnet sind. Wirft bei einer ungültigen Datei.</summary>
     internal static IEnumerable<Guid> AssignedNotes(byte[] foldersFile) => Parse(foldersFile).Notes.Keys;
 
-    internal int CountNewFolders(byte[] backup) => Merge(Parse(backup), []).Folders.Count - _state.Folders.Count;
+    internal int CountNewFolders(byte[] backup) => Merge(Parse(backup), []).State.Folders.Count - _state.Folders.Count;
 
     /// <summary>Der jetzige Stand, ergänzt um fehlende Ordner der Sicherung und die Plätze der neuen Notizen.
-    /// Vorhandene Ordner und die Plätze vorhandener Notizen bleiben. null heißt: nichts zu ändern.</summary>
-    internal byte[]? Merge(byte[] backup, IReadOnlyCollection<Guid> newNotes)
+    /// Vorhandene Ordner und die Plätze vorhandener Notizen bleiben. File null heißt: nichts zu ändern.
+    /// FolderMap ordnet jedem Ordner der Sicherung den Ordner zu, der ihm hier entspricht (für Papierkorbeinträge).</summary>
+    internal (byte[]? File, IReadOnlyDictionary<Guid, Guid> FolderMap) Merge(byte[] backup, IReadOnlyCollection<Guid> newNotes)
     {
-        var merged = Merge(Parse(backup), newNotes);
-        return merged == _state ? null : Serialize(merged);
+        var (merged, map) = Merge(Parse(backup), newNotes);
+        return (merged == _state ? null : Serialize(merged), map);
     }
 
-    private State Merge(State backup, IReadOnlyCollection<Guid> newNotes)
+    private (State State, Dictionary<Guid, Guid> Map) Merge(State backup, IReadOnlyCollection<Guid> newNotes)
     {
         var folders = _state.Folders;
         var known = new Dictionary<Guid, Guid>(); // Ordner der Sicherung -> Ordner hier
@@ -160,7 +161,7 @@ public sealed class FolderStore
         var notes = _state.Notes;
         foreach (var id in newNotes)
             notes = backup.Notes.TryGetValue(id, out var folder) ? notes.SetItem(id, known[folder]) : notes.Remove(id);
-        return folders == _state.Folders && notes == _state.Notes ? _state : new State(folders, notes);
+        return (folders == _state.Folders && notes == _state.Notes ? _state : new State(folders, notes), known);
 
         void AddChildren(Guid? backupParent)
         {

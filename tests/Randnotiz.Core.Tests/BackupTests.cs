@@ -562,7 +562,7 @@ public class BackupTests
             var crashed = RestoreSession.Open(c.Store, c.Folders, backup);
             crashed.Transaction.BeforeStep = Fail;
             List<Guid> all = [.. crashed.NewNotes.Select(n => n.Id), .. crashed.Conflicts.Select(x => x.Current.Id)];
-            Assert.Throws<IOException>(() => crashed.Transaction.Commit(all, c.Folders.Merge(File.ReadAllBytes(Path.Combine(other.Store.Root, "folders.json")), [])));
+            Assert.Throws<IOException>(() => crashed.Transaction.Commit(all, c.Folders.Merge(File.ReadAllBytes(Path.Combine(other.Store.Root, "folders.json")), []).File));
             RestoreSession.RecoverAfterCrash(c.Store.Root);
             Assert.Equal(before, Files(c.Store));
             RestoreSession.RecoverAfterCrash(c.Store.Root);

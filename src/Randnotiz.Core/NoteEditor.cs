@@ -14,6 +14,10 @@ public sealed class NoteEditor(Note note)
     private abstract record UndoStep
     {
         public abstract NotePage Undo(Note note);
+
+        /// <summary>Der Schritt, nachdem die Seite removed die Notiz verlassen hat (Papierkorb); null: Schritt entfällt.
+        /// order: Seitenfolge, bevor sie entfernt wurde.</summary>
+        public abstract UndoStep? WithoutPage(Guid removed, IReadOnlyList<Guid> order);
     }
 
     /// <summary>Striche und Objekte einer Seite vor einer Änderung.</summary>
@@ -26,6 +30,8 @@ public sealed class NoteEditor(Note note)
             page.Objects = Objects;
             return page;
         }
+
+        public override UndoStep? WithoutPage(Guid removed, IReadOnlyList<Guid> order) => PageId == removed ? null : this;
     }
 
     /// <summary>Eine Seite wurde umsortiert. Vorher stand sie hinter PreviousPageId (null: ganz vorn).
@@ -40,6 +46,15 @@ public sealed class NoteEditor(Note note)
             note.Pages.Insert(previous + 1, page);
             return page;
         }
+
+        /// <summary>Stand die Seite hinter der entfernten, gilt jetzt die nächste Seite davor, die noch da ist.</summary>
+        public override UndoStep? WithoutPage(Guid removed, IReadOnlyList<Guid> order)
+        {
+            if (PageId == removed) return null;
+            if (PreviousPageId != removed) return this;
+            var earlier = order.TakeWhile(id => id != removed).Where(id => id != PageId).Select(id => (Guid?)id).LastOrDefault();
+            return this with { PreviousPageId = earlier };
+        }
     }
 
     /// <summary>Eine Seite wurde dupliziert. Zurück wird genau die Kopie entfernt, nie das Original oder eine andere Seite.</summary>
@@ -50,6 +65,10 @@ public sealed class NoteEditor(Note note)
             note.Pages.Remove(PageById(note, CopyId));
             return PageById(note, OriginalId);
         }
+
+        /// <summary>Ohne Original oder ohne Kopie entfällt der Schritt: Er würde sonst eine Seite ohne Papierkorb entfernen.</summary>
+        public override UndoStep? WithoutPage(Guid removed, IReadOnlyList<Guid> order)
+            => OriginalId == removed || CopyId == removed ? null : this;
     }
 
     private static NotePage PageById(Note note, Guid id) => note.Pages.First(p => p.Id == id);
@@ -246,6 +265,28 @@ public sealed class NoteEditor(Note note)
         Changed?.Invoke(copy); // die Kopie braucht eine eigene Strichdatei
         PagesTouched();
         return copy;
+    }
+
+    /// <summary>Die Seite liegt jetzt im Papierkorb (Trash.TrashPage) und verlässt die geöffnete Notiz; bei der letzten Seite
+    /// tritt replacement an ihre Stelle. Kein Undo-Schritt: Zurück geht es über den Papierkorb.
+    /// Rückgängig-Schritte dieser Seite entfallen, damit Rückgängig sie weder bearbeitet noch zurückholt; alle übrigen bleiben.</summary>
+    public void RemoveTrashedPage(NotePage page, NotePage? replacement)
+    {
+        EndGestures();
+        var index = Note.Pages.IndexOf(page);
+        if (index < 0) throw new ArgumentException("Die Seite gehört nicht zu dieser Notiz.", nameof(page));
+        var order = Note.Pages.Select(p => p.Id).ToList();
+        Note.Pages.RemoveAt(index);
+        if (replacement is not null) Note.Pages.Insert(index, replacement);
+        for (var node = _undo.First; node is not null;)
+        {
+            var next = node.Next;
+            if (node.Value.WithoutPage(page.Id, order) is { } kept) node.Value = kept;
+            else _undo.Remove(node);
+            node = next;
+        }
+        if (replacement is not null) Changed?.Invoke(replacement);
+        PagesTouched();
     }
 
     public void Rename(string title)
