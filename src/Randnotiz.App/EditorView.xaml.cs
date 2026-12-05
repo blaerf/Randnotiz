@@ -86,6 +86,7 @@ public partial class EditorView : UserControl
             }
             if (PageItems.FirstOrDefault(i => i.Page == page) is { } item) _previews.PageChanged(item);
         };
+        _editor.PagesChanged += OnPagesChanged;
         Surface.Editor = _editor;
         Surface.GestureStarted += CloseMenus;
         Surface.DismissRequested += CloseMenus;
@@ -180,6 +181,7 @@ public partial class EditorView : UserControl
         Surface.Page = Note.Pages[_page];
         Surface.Background = Brushes.White;
         SelectInPageList();
+        ShowPageActions();
         BackgroundReady = false;
         _drawnBackground = null;
         Scroller.ScrollToTop();
@@ -218,6 +220,60 @@ public partial class EditorView : UserControl
         visible.Intersect(new Rect(0, 0, Surface.Width, Surface.Height));
         if (visible.IsEmpty || visible.Width < smallest || visible.Height < smallest) return null;
         return new ObjectBounds(visible.X, visible.Y, visible.Width, visible.Height);
+    }
+
+    // --- Seiten umsortieren und duplizieren (ab 0.10.0) ---
+
+    private void OnPageFirst(object s, RoutedEventArgs e) => MoveCurrentPage(0);
+    private void OnPageUp(object s, RoutedEventArgs e) => MoveCurrentPage(_page - 1);
+    private void OnPageDown(object s, RoutedEventArgs e) => MoveCurrentPage(_page + 1);
+    private void OnPageLast(object s, RoutedEventArgs e) => MoveCurrentPage(Note.Pages.Count - 1);
+    private void OnDuplicatePage(object s, RoutedEventArgs e) => DuplicateCurrentPage();
+
+    /// <summary>Stellt die angezeigte Seite an eine neue Stelle; sie bleibt angezeigt.
+    /// Am Rand (etwa „Hoch“ auf der ersten Seite) ändert sich nichts; die Knöpfe sind dort ohnehin gesperrt.</summary>
+    public void MoveCurrentPage(int newIndex)
+    {
+        FinishInput(); // ein Strich, der gerade entsteht, gehört noch zu dieser Seite
+        CloseMenus();
+        _editor.MovePage(Note.Pages[_page], newIndex);
+    }
+
+    /// <summary>Legt eine vollständige Kopie direkt hinter der angezeigten Seite an und öffnet sie.</summary>
+    public void DuplicateCurrentPage()
+    {
+        FinishInput();
+        CloseMenus();
+        var copy = _editor.DuplicatePage(Note.Pages[_page]);
+        ShowPage(Note.Pages.IndexOf(copy));
+    }
+
+    /// <summary>Reihenfolge oder Anzahl der Seiten hat sich geändert: Leiste, Nummern und Knöpfe anpassen.
+    /// Ist die angezeigte Seite weg (Undo einer Kopie), wechselt der Aufrufer die Seite.</summary>
+    private void OnPagesChanged()
+    {
+        ListPages();
+        if (Surface.Page is not { } shown || !Note.Pages.Contains(shown)) return;
+        _page = Note.Pages.IndexOf(shown);
+        SelectInPageList();
+        ShowPageActions();
+    }
+
+    /// <summary>Überschrift und gesperrte Randknöpfe. Ein gesperrter Knopf sagt im Hinweis, warum.</summary>
+    private void ShowPageActions()
+    {
+        var count = Note.Pages.Count;
+        var number = _page + 1;
+        PageActionsTitle.Text = $"Seite {number} von {count}";
+        var isFirst = _page == 0;
+        var isLast = _page == count - 1;
+        PageFirstButton.IsEnabled = PageUpButton.IsEnabled = !isFirst;
+        PageDownButton.IsEnabled = PageLastButton.IsEnabled = !isLast;
+        var alone = count == 1 ? "Die Notiz hat nur diese eine Seite." : null;
+        PageFirstButton.ToolTip = alone ?? (isFirst ? "Diese Seite steht schon am Anfang." : $"Seite {number} an den Anfang stellen");
+        PageUpButton.ToolTip = alone ?? (isFirst ? "Diese Seite steht schon am Anfang." : $"Seite {number} eine Stelle nach oben");
+        PageDownButton.ToolTip = alone ?? (isLast ? "Diese Seite steht schon am Ende." : $"Seite {number} eine Stelle nach unten");
+        PageLastButton.ToolTip = alone ?? (isLast ? "Diese Seite steht schon am Ende." : $"Seite {number} ans Ende stellen");
     }
 
     private IReadOnlyList<PageItem> PageItems => PageList.ItemsSource as IReadOnlyList<PageItem> ?? [];

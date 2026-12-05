@@ -58,6 +58,20 @@
 
     <!-- Seitenleiste -->
     <Border DockPanel.Dock="Left" Width="196" Background="{StaticResource Frame}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+      <DockPanel>
+      <!-- Knöpfe für die angezeigte (grün umrandete) Seite, ab 0.10.0. Unten, damit sie beim Blättern in langen Notizen an derselben Stelle bleiben. -->
+      <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="4,6,4,6">
+        <StackPanel>
+          <TextBlock x:Name="PageActionsTitle" FontSize="16" FontWeight="SemiBold" Margin="7,0,7,2" TextTrimming="CharacterEllipsis" />
+          <UniformGrid Columns="2">
+            <Button x:Name="PageFirstButton" Style="{StaticResource StackedButton}" Tag="{StaticResource IconFirst}" Content="Anfang" Click="OnPageFirst" />
+            <Button x:Name="PageUpButton" Style="{StaticResource StackedButton}" Tag="{StaticResource IconUp}" Content="Hoch" Click="OnPageUp" />
+            <Button x:Name="PageDownButton" Style="{StaticResource StackedButton}" Tag="{StaticResource IconDown}" Content="Runter" Click="OnPageDown" />
+            <Button x:Name="PageLastButton" Style="{StaticResource StackedButton}" Tag="{StaticResource IconLast}" Content="Ende" Click="OnPageLast" />
+          </UniformGrid>
+          <Button x:Name="DuplicatePageButton" Tag="{StaticResource IconCopy}" Content="Duplizieren" Click="OnDuplicatePage" ToolTip="Vollständige Kopie dieser Seite direkt dahinter anlegen und öffnen" />
+        </StackPanel>
+      </Border>
       <ListBox x:Name="PageList" Background="Transparent" BorderThickness="0" Padding="0,8" SelectionChanged="OnPageSelected" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.PanningMode="VerticalOnly" ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Seiten">
         <ListBox.ItemContainerStyle>
           <Style TargetType="ListBoxItem">
@@ -82,6 +96,7 @@
           </Style>
         </ListBox.ItemContainerStyle>
       </ListBox>
+      </DockPanel>
     </Border>
 
     <Grid Background="{StaticResource Desk}">

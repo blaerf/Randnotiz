@@ -1,5 +1,4 @@
 using System.Text.Json;
-using SkiaSharp;
 using static Randnotiz.Core.Tests.TestFiles;
 
 namespace Randnotiz.Core.Tests;
@@ -19,54 +18,6 @@ public class PageOrderTests
     }
 
     private static string Order(NoteEditor editor) => string.Join(' ', editor.Note.Pages.Select(p => p.Width / 100));
-
-    /// <summary>Gemischte Notiz wie im Auftrag: PDF-Seite, linierte Seite mit allen Werkzeugen, Bildseite,
-    /// karierte Seite mit PDF- und Bildobjekt, kleine gepunktete Seite, leere Seite.</summary>
-    private static Note Mixed(TempStore t)
-    {
-        var note = Importer.ImportAsNote(t.Store, t.Write("skript.pdf", Pdf()));
-        note.Title = "Gemischt";
-        var editor = new NoteEditor(note);
-        // Nur die erste PDF-Seite behalten wir als PDF-Seite; die übrigen sind für diesen Test nicht nötig.
-        while (note.Pages.Count > 1) note.Pages.RemoveAt(1);
-        var lined = NotePage.Blank(new PaperPattern(PaperKind.Lined, LineSpacingMm: 7));
-        var picture = Importer.Import(t.Store, note.Id, t.Write("foto.png", Image(300, 400, SKEncodedImageFormat.Png))).Single();
-        var grid = NotePage.Blank(new PaperPattern(PaperKind.Grid, GridSpacingMm: 4));
-        var small = new NotePage { Width = 400, Height = 600 };
-        editor.InsertPages(1, [lined, picture, grid, small, new NotePage()]);
-        editor.SetPaper(small, new PaperPattern(PaperKind.Dots, DotSpacingMm: 6.5));
-
-        editor.AddStroke(note.Pages[0], Line(200, 560, 700, 560));
-        editor.AddStrokes(lined,
-        [
-            Line(100, 100, 600, 100),
-            Line(100, 200, 600, 200, 3, 0xB4545D66) with { Kind = InkKind.Pencil },
-            Line(100, 300, 600, 300, 5, 0xFF0B47D9) with { Kind = InkKind.Fountain },
-            Line(100, 400, 600, 400, 18, 0x66FFDD00) with { Kind = InkKind.Highlighter },
-        ]);
-        editor.AddStroke(picture, Line(30, 200, 270, 200));
-        using (var file = ImportFile.Open(t.Write("objekt.pdf", TextPdf("Objekt"))))
-        {
-            var source = file.Store(t.Store, note.Id, [0]).Single().Source;
-            editor.AddObjects(grid, [PageObject.Create(source, new(50, 600, 300, 200))]);
-        }
-        using (var file = ImportFile.Open(t.Write("bild.png", Image(80, 40, SKEncodedImageFormat.Png))))
-        {
-            var source = file.Store(t.Store, note.Id, [0]).Single().Source;
-            editor.AddObjects(grid, [PageObject.Create(source, new(400, 600, 160, 80))]);
-        }
-        editor.AddStroke(grid, Line(50, 300, 700, 300));
-        t.Store.Save(note);
-        return note;
-    }
-
-    /// <summary>Alles, was eine Seite ausmacht, ohne Ids.</summary>
-    private static string Content(NotePage page) => JsonSerializer.Serialize(new
-    {
-        page.Width, page.Height, page.Background, page.Paper,
-        Objects = page.Objects.Select(o => new { o.Source, o.Bounds }),
-        Strokes = page.Strokes.Select(s => new { s.Argb, s.Width, s.Kind, Points = s.Points.Select(p => new[] { p.X, p.Y, p.Pressure }) }),
-    });
 
     // --- Umsortieren ---
 
@@ -115,13 +66,13 @@ public class PageOrderTests
     public void Moving_keeps_every_page_whole()
     {
         using var t = new TempStore();
-        var note = Mixed(t);
-        var before = note.Pages.Select(p => (p.Id, Content(p))).ToList();
+        var note = TestNotes.Mixed(t);
+        var before = note.Pages.Select(p => (p.Id, TestNotes.Content(p))).ToList();
         var ed = new NoteEditor(note);
         ed.MovePage(note.Pages[0], 5);
         ed.MovePage(note.Pages[3], 0);
         ed.MovePage(note.Pages[2], 3);
-        Assert.Equal(before.OrderBy(b => b.Id), note.Pages.Select(p => (p.Id, Content(p))).OrderBy(b => b.Id));
+        Assert.Equal(before.OrderBy(b => b.Id), note.Pages.Select(p => (p.Id, TestNotes.Content(p))).OrderBy(b => b.Id));
     }
 
     [Fact]
@@ -184,26 +135,26 @@ public class PageOrderTests
         Assert.Equal(6, ed.Note.Pages.Count);
         Assert.Same(copy, ed.Note.Pages[index + 1]);
         Assert.Same(pages[index], ed.Note.Pages[index]);
-        Assert.Equal(Content(pages[index]), Content(copy));
+        Assert.Equal(TestNotes.Content(pages[index]), TestNotes.Content(copy));
     }
 
     [Fact]
     public void Copies_of_a_mixed_note_keep_everything_but_share_no_ids()
     {
         using var t = new TempStore();
-        var note = Mixed(t);
+        var note = TestNotes.Mixed(t);
         var ed = new NoteEditor(note);
         foreach (var original in note.Pages.ToList())
         {
             var copy = ed.DuplicatePage(original);
-            Assert.Equal(Content(original), Content(copy));
+            Assert.Equal(TestNotes.Content(original), TestNotes.Content(copy));
             Assert.NotEqual(original.Id, copy.Id);
             Assert.Empty(original.Strokes.Select(s => s.Id).Intersect(copy.Strokes.Select(s => s.Id)));
             Assert.Empty(original.Objects.Select(o => o.Id).Intersect(copy.Objects.Select(o => o.Id)));
         }
         Assert.Equal(12, note.Pages.Count);
         Assert.Equal(note.Pages.Count, note.Pages.Select(p => p.Id).Distinct().Count());
-        for (var i = 0; i < 12; i += 2) Assert.Equal(Content(note.Pages[i]), Content(note.Pages[i + 1]));
+        for (var i = 0; i < 12; i += 2) Assert.Equal(TestNotes.Content(note.Pages[i]), TestNotes.Content(note.Pages[i + 1]));
     }
 
     [Fact]
@@ -224,14 +175,14 @@ public class PageOrderTests
     public void Original_and_copy_can_be_edited_independently()
     {
         using var t = new TempStore();
-        var note = Mixed(t);
+        var note = TestNotes.Mixed(t);
         var ed = new NoteEditor(note);
         var lined = note.Pages[1];
         var grid = note.Pages[3];
         var linedCopy = ed.DuplicatePage(lined);
         var gridCopy = ed.DuplicatePage(grid);
-        var linedBefore = Content(lined);
-        var gridCopyBefore = Content(gridCopy);
+        var linedBefore = TestNotes.Content(lined);
+        var gridCopyBefore = TestNotes.Content(gridCopy);
 
         // Kopie bearbeiten: schreiben, radieren, Lasso verschieben, Papier ändern
         ed.AddStroke(linedCopy, Line(100, 700, 600, 700, argb: Green));
@@ -242,7 +193,7 @@ public class PageOrderTests
         ed.Move(30, 40);
         ed.EndMove();
         ed.SetPaper(linedCopy, linedCopy.Paper.WithSpacing(10) with { Kind = PaperKind.Grid });
-        Assert.Equal(linedBefore, Content(lined));
+        Assert.Equal(linedBefore, TestNotes.Content(lined));
 
         // Original bearbeiten: Objekte verschieben, skalieren, löschen
         ed.SetObjectBounds(grid, grid.Objects[0].Id, new(10, 10, 150, 100));
@@ -250,13 +201,13 @@ public class PageOrderTests
         ed.RemoveObject(grid, grid.Objects[0].Id);
         ed.SetPaper(grid, grid.Paper.WithSpacing(9));
         ed.AddStroke(grid, Line(50, 900, 700, 900, argb: Orange));
-        Assert.Equal(gridCopyBefore, Content(gridCopy));
+        Assert.Equal(gridCopyBefore, TestNotes.Content(gridCopy));
         Assert.Equal(2, gridCopy.Objects.Length);
 
         // Undo betrifft jeweils nur die Seite, auf der geändert wurde.
         while (ed.CanUndo) ed.Undo();
         Assert.Equal(6, note.Pages.Count);
-        Assert.Equal(linedBefore, Content(lined));
+        Assert.Equal(linedBefore, TestNotes.Content(lined));
     }
 
     [Fact]
@@ -329,7 +280,7 @@ public class PageOrderTests
     public async Task Order_and_copies_survive_saving_and_reopening()
     {
         using var t = new TempStore();
-        var note = Mixed(t);
+        var note = TestNotes.Mixed(t);
         var ed = new NoteEditor(note);
         var saver = new AutoSaver(t.Store, ed);
         var copy = ed.DuplicatePage(note.Pages[3]);
@@ -341,7 +292,7 @@ public class PageOrderTests
 
         var loaded = new NoteStore(t.Store.Root).Load(note.Id); // wie nach einem Neustart
         Assert.Equal(note.Pages.Select(p => p.Id), loaded.Pages.Select(p => p.Id));
-        Assert.Equal(note.Pages.Select(Content), loaded.Pages.Select(Content));
+        Assert.Equal(note.Pages.Select(TestNotes.Content), loaded.Pages.Select(TestNotes.Content));
     }
 
     [Fact]
@@ -365,7 +316,7 @@ public class PageOrderTests
     public async Task A_failed_save_never_leaves_half_a_copy()
     {
         using var t = new TempStore();
-        var note = Mixed(t);
+        var note = TestNotes.Mixed(t);
         var dir = Path.Combine(t.Store.Root, note.Id.ToString("N"));
         var noteBefore = File.ReadAllBytes(Path.Combine(dir, "note.json"));
         var ed = new NoteEditor(note);
@@ -385,14 +336,14 @@ public class PageOrderTests
         await saver.SaveAsync();
         var loaded = t.Store.Load(note.Id);
         Assert.Equal(note.Pages.Select(p => p.Id), loaded.Pages.Select(p => p.Id));
-        Assert.Equal(Content(note.Pages[2]), Content(loaded.Pages[0]));
+        Assert.Equal(TestNotes.Content(note.Pages[2]), TestNotes.Content(loaded.Pages[0]));
     }
 
     [Fact]
     public async Task A_failed_ink_write_keeps_the_old_note_readable()
     {
         using var t = new TempStore();
-        var note = Mixed(t);
+        var note = TestNotes.Mixed(t);
         var dir = Path.Combine(t.Store.Root, note.Id.ToString("N"));
         var ed = new NoteEditor(note);
         var saver = new AutoSaver(t.Store, ed);
@@ -402,14 +353,14 @@ public class PageOrderTests
         Assert.Equal(6, t.Store.Load(note.Id).Pages.Count);
         blocker.Delete();
         await saver.SaveAsync();
-        Assert.Equal(Content(copy), Content(t.Store.Load(note.Id).Pages[4]));
+        Assert.Equal(TestNotes.Content(copy), TestNotes.Content(t.Store.Load(note.Id).Pages[4]));
     }
 
     [Fact]
     public async Task Undone_duplicate_is_gone_after_reopening()
     {
         using var t = new TempStore();
-        var note = Mixed(t);
+        var note = TestNotes.Mixed(t);
         var ids = note.Pages.Select(p => p.Id).ToList();
         var ed = new NoteEditor(note);
         var saver = new AutoSaver(t.Store, ed);
@@ -424,14 +375,14 @@ public class PageOrderTests
     public void Backup_and_restore_keep_order_and_copies()
     {
         using var t = new TempStore();
-        var note = Mixed(t);
+        var note = TestNotes.Mixed(t);
         var ed = new NoteEditor(note);
         var copy = ed.DuplicatePage(note.Pages[0]);
         ed.AddStroke(copy, Line(200, 800, 700, 800, argb: Green));
         ed.MovePage(copy, 6);
         ed.DuplicatePage(note.Pages[3]);
         t.Store.Save(note);
-        var expected = note.Pages.Select(p => (p.Id, Content(p))).ToList();
+        var expected = note.Pages.Select(p => (p.Id, TestNotes.Content(p))).ToList();
         var backup = Path.Combine(t.Dir, "sicherung.randnotiz");
         BackupWriter.Write(t.Store, new FolderStore(t.Store), backup);
 
@@ -439,7 +390,7 @@ public class PageOrderTests
         using (var session = RestoreSession.Open(target.Store, new FolderStore(target.Store), backup))
             session.Apply(new Dictionary<Guid, bool>());
         var restored = target.Store.Load(note.Id);
-        Assert.Equal(expected, restored.Pages.Select(p => (p.Id, Content(p))));
+        Assert.Equal(expected, restored.Pages.Select(p => (p.Id, TestNotes.Content(p))));
     }
 
     // --- Export ---
@@ -448,7 +399,7 @@ public class PageOrderTests
     /// verschiedene Striche. Dazu eine umsortierte Seite. So fällt auf, wenn Original und Kopie in der PDF etwas teilen.</summary>
     private static Note ForExport(TempStore t)
     {
-        var note = Mixed(t);
+        var note = TestNotes.Mixed(t);
         var ed = new NoteEditor(note);
         foreach (var index in new[] { 3, 2, 0 })
         {

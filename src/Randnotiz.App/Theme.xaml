@@ -128,6 +128,26 @@
     </Style.Triggers>
   </Style>
 
+  <!-- Weißer Knopf mit dem Symbol über dem Text, für schmale Stellen wie die Seitenleiste (ab 0.10.0) -->
+  <Style x:Key="StackedButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="MinHeight" Value="66" /><Setter Property="Padding" Value="4,6,4,4" /><Setter Property="FontSize" Value="17" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="Back" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7" Padding="{TemplateBinding Padding}">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+              <Path Style="{StaticResource Icon}" Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Stroke="{TemplateBinding Foreground}" HorizontalAlignment="Center" />
+              <ContentPresenter HorizontalAlignment="Center" Margin="0,2,0,0" />
+            </StackPanel>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Back" Property="Opacity" Value="0.45" /></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- Hauptknopf in der Akzentfarbe -->
   <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource ButtonBase}">
     <Setter Property="Background" Value="{StaticResource Accent}" /><Setter Property="Foreground" Value="White" />

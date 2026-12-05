@@ -53,7 +53,15 @@ public static class Program
             if (args.Length > 1 && args[1] == "lasso")
             {
                 // Schneller Lauf nur für Lasso, Verschieben, Kopieren und Einfügen
-                try { await LassoUiTests.Run(_out); Check(_unhandled.Count == 0, "kein unbehandelter Fehler: " + string.Join(" | ", _unhandled.Select(x => x.Message))); code = 0; Console.WriteLine("SELFTEST OK"); }
+                try { await LassoUiTests.Run(_out); await PageOrderUiTests.Run(_out); Check(_unhandled.Count == 0, "kein unbehandelter Fehler: " + string.Join(" | ", _unhandled.Select(x => x.Message))); code = 0; Console.WriteLine("SELFTEST OK"); }
+                catch (Exception e) { Console.WriteLine("SELFTEST FEHLER\n" + e + "\nUnbehandelt: " + string.Join("\n", _unhandled)); }
+                app.Shutdown();
+                return;
+            }
+            if (args.Length > 1 && args[1] == "seiten")
+            {
+                // Schneller Lauf nur für Umsortieren und Duplizieren von Seiten
+                try { await PageOrderUiTests.Run(_out); Check(_unhandled.Count == 0, "kein unbehandelter Fehler: " + string.Join(" | ", _unhandled.Select(x => x.Message))); code = 0; Console.WriteLine("SELFTEST OK"); }
                 catch (Exception e) { Console.WriteLine("SELFTEST FEHLER\n" + e + "\nUnbehandelt: " + string.Join("\n", _unhandled)); }
                 app.Shutdown();
                 return;

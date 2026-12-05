@@ -10,6 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Randnotiz.App/Randnotiz.App.csproj" />
     <Compile Include="../Randnotiz.Core.Tests/TestFiles.cs" />
+    <Compile Include="../Randnotiz.Core.Tests/TestNotes.cs" />
     <Using Include="System.IO" />
   </ItemGroup>
 </Project>
