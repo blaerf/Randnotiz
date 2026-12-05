@@ -50,6 +50,19 @@ public sealed class NotePage
 
     /// <summary>Neue leere Seite mit dem Papier einer vorhandenen, etwa der gerade angezeigten.</summary>
     public static NotePage Blank(PaperPattern paper) => new() { Paper = paper };
+
+    /// <summary>Vollständige Kopie mit neuen Ids für Seite, Striche und Objekte; so teilen sich Original und Kopie keine Identität.
+    /// Striche, Objekte, Vorlage und Papier sind unveränderlich, ihre Werte dürfen geteilt werden: Jede Änderung an einer Seite
+    /// ersetzt sie dort durch neue. Vorlagen (PDF/Bild) sind Dateien, die nach ihrer Prüfsumme heißen und nie geändert werden.</summary>
+    public NotePage Duplicate() => new()
+    {
+        Width = Width,
+        Height = Height,
+        Background = Background,
+        Paper = Paper,
+        Objects = [.. Objects.Select(o => o with { Id = Guid.NewGuid() })],
+        Strokes = [.. Strokes.Select(s => s with { Id = Guid.NewGuid() })],
+    };
 }
 
 public sealed class Note

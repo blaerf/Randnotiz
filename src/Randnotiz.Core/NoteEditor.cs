@@ -2,14 +2,57 @@ using System.Collections.Immutable;
 
 namespace Randnotiz.Core;
 
-/// <summary>Bearbeitet eine geöffnete Notiz und führt die Undo-Liste. Undo betrifft Striche und Objekte.
-/// Jeder Schritt merkt sich Striche und Objekte einer Seite davor; Radieren, Verschieben und Einfügen sind je ein Schritt.</summary>
+/// <summary>Bearbeitet eine geöffnete Notiz und führt die Undo-Liste. Undo betrifft Striche, Objekte,
+/// das Umsortieren und das Duplizieren von Seiten. Radieren, Verschieben, Einfügen und jeder Seitenknopf sind je ein Schritt.
+/// Schritte merken sich Seiten über ihre Id, nie über die Position: Umsortieren ändert daran nichts.</summary>
 public sealed class NoteEditor(Note note)
 {
     private const int MaxUndo = 300;
 
-    /// <summary>Zustand einer Seite vor einer Änderung.</summary>
-    private sealed record UndoStep(Guid PageId, ImmutableArray<InkStroke> Strokes, ImmutableArray<PageObject> Objects);
+    /// <summary>Ein Schritt der Undo-Liste. Undo stellt den Zustand davor her und liefert die Seite, die danach zu sehen sein soll.
+    /// Die Liste wird nur von hinten abgebaut; jeder Schritt findet daher die Seiten vor, die es bei ihm gab.</summary>
+    private abstract record UndoStep
+    {
+        public abstract NotePage Undo(Note note);
+    }
+
+    /// <summary>Striche und Objekte einer Seite vor einer Änderung.</summary>
+    private sealed record ContentStep(Guid PageId, ImmutableArray<InkStroke> Strokes, ImmutableArray<PageObject> Objects) : UndoStep
+    {
+        public override NotePage Undo(Note note)
+        {
+            var page = PageById(note, PageId);
+            page.Strokes = Strokes;
+            page.Objects = Objects;
+            return page;
+        }
+    }
+
+    /// <summary>Eine Seite wurde umsortiert. Vorher stand sie hinter PreviousPageId (null: ganz vorn).
+    /// Zurück geht sie wieder hinter diese Seite, damit später eingefügte Seiten ihren Platz behalten.</summary>
+    private sealed record MoveStep(Guid PageId, Guid? PreviousPageId) : UndoStep
+    {
+        public override NotePage Undo(Note note)
+        {
+            var page = PageById(note, PageId);
+            note.Pages.Remove(page);
+            var previous = PreviousPageId is { } id ? note.Pages.FindIndex(p => p.Id == id) : -1;
+            note.Pages.Insert(previous + 1, page);
+            return page;
+        }
+    }
+
+    /// <summary>Eine Seite wurde dupliziert. Zurück wird genau die Kopie entfernt, nie das Original oder eine andere Seite.</summary>
+    private sealed record DuplicateStep(Guid OriginalId, Guid CopyId) : UndoStep
+    {
+        public override NotePage Undo(Note note)
+        {
+            note.Pages.Remove(PageById(note, CopyId));
+            return PageById(note, OriginalId);
+        }
+    }
+
+    private static NotePage PageById(Note note, Guid id) => note.Pages.First(p => p.Id == id);
 
     private readonly LinkedList<UndoStep> _undo = new();
     private (NotePage Page, ImmutableArray<InkStroke> Before)? _erase;
@@ -23,6 +66,9 @@ public sealed class NoteEditor(Note note)
 
     /// <summary>Wird bei jeder Änderung ausgelöst; null heißt: nur Metadaten/Seitenliste.</summary>
     public event Action<NotePage?>? Changed;
+
+    /// <summary>Reihenfolge oder Anzahl der Seiten hat sich geändert, auch durch Undo.</summary>
+    public event Action? PagesChanged;
 
     public void AddStroke(NotePage page, InkStroke stroke)
     {
@@ -72,7 +118,7 @@ public sealed class NoteEditor(Note note)
     {
         if (_move is not { } session) return;
         _move = null;
-        if (session.Page.Strokes != session.Before) PushUndo(new UndoStep(session.Page.Id, session.Before, session.Page.Objects));
+        if (session.Page.Strokes != session.Before) PushUndo(new ContentStep(session.Page.Id, session.Before, session.Page.Objects));
     }
 
     private void EndGestures()
@@ -110,7 +156,7 @@ public sealed class NoteEditor(Note note)
     {
         if (_erase is not { } session) return;
         _erase = null;
-        if (session.Page.Strokes != session.Before) PushUndo(new UndoStep(session.Page.Id, session.Before, session.Page.Objects));
+        if (session.Page.Strokes != session.Before) PushUndo(new ContentStep(session.Page.Id, session.Before, session.Page.Objects));
     }
 
     /// <summary>Platziert Objekte über den vorhandenen. Alle zusammen sind ein Undo-Schritt.</summary>
@@ -147,10 +193,9 @@ public sealed class NoteEditor(Note note)
         EndGestures();
         if (_undo.Last is not { } last) return null;
         _undo.RemoveLast();
-        var page = Note.Pages.First(p => p.Id == last.Value.PageId);
-        page.Strokes = last.Value.Strokes;
-        page.Objects = last.Value.Objects;
-        Touch(page);
+        var page = last.Value.Undo(Note);
+        if (last.Value is ContentStep) Touch(page);
+        else PagesTouched();
         return page;
     }
 
@@ -168,7 +213,39 @@ public sealed class NoteEditor(Note note)
     {
         Note.Pages.InsertRange(index, pages);
         foreach (var page in pages) Changed?.Invoke(page);
-        Touch(null);
+        PagesTouched();
+    }
+
+    /// <summary>Stellt eine Seite an die Position newIndex (0 = erste Seite; Werte außerhalb werden begrenzt).
+    /// Ihr Inhalt reist mit, keine andere Seite ändert sich. Ein Undo-Schritt.
+    /// Liefert false und ändert nichts, wenn die Seite schon dort steht, etwa „Hoch“ auf der ersten Seite.</summary>
+    public bool MovePage(NotePage page, int newIndex)
+    {
+        EndGestures();
+        var oldIndex = Note.Pages.IndexOf(page);
+        if (oldIndex < 0) throw new ArgumentException("Die Seite gehört nicht zu dieser Notiz.", nameof(page));
+        newIndex = Math.Clamp(newIndex, 0, Note.Pages.Count - 1);
+        if (newIndex == oldIndex) return false;
+        var previous = oldIndex > 0 ? Note.Pages[oldIndex - 1].Id : (Guid?)null;
+        Note.Pages.RemoveAt(oldIndex);
+        Note.Pages.Insert(newIndex, page);
+        PushUndo(new MoveStep(page.Id, previous));
+        PagesTouched();
+        return true;
+    }
+
+    /// <summary>Legt direkt hinter der Seite eine vollständige, unabhängige Kopie an und liefert sie. Ein Undo-Schritt.</summary>
+    public NotePage DuplicatePage(NotePage page)
+    {
+        EndGestures();
+        var index = Note.Pages.IndexOf(page);
+        if (index < 0) throw new ArgumentException("Die Seite gehört nicht zu dieser Notiz.", nameof(page));
+        var copy = page.Duplicate();
+        Note.Pages.Insert(index + 1, copy);
+        PushUndo(new DuplicateStep(page.Id, copy.Id));
+        Changed?.Invoke(copy); // die Kopie braucht eine eigene Strichdatei
+        PagesTouched();
+        return copy;
     }
 
     public void Rename(string title)
@@ -179,12 +256,19 @@ public sealed class NoteEditor(Note note)
         Touch(null);
     }
 
-    private void PushUndo(NotePage page) => PushUndo(new UndoStep(page.Id, page.Strokes, page.Objects));
+    private void PushUndo(NotePage page) => PushUndo(new ContentStep(page.Id, page.Strokes, page.Objects));
 
     private void PushUndo(UndoStep step)
     {
         _undo.AddLast(step);
         if (_undo.Count > MaxUndo) _undo.RemoveFirst();
+    }
+
+    /// <summary>Die Seitenliste hat sich geändert: note.json speichern und die Anzeige neu aufbauen.</summary>
+    private void PagesTouched()
+    {
+        Touch(null);
+        PagesChanged?.Invoke();
     }
 
     private void Touch(NotePage? page)
