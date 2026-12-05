@@ -2,6 +2,14 @@
 
 Jede Version hat einen Abschnitt. Die Pipeline übernimmt ihn als Text des Releases.
 
+## 0.13.2
+
+- Werkzeugrad: Alle Beschriftungen bleiben mit Abstand in ihrem Feld; sie gehen nicht mehr bis an den Rand oder darüber hinaus. Passt ein Text nicht ganz, wird er etwas kleiner gesetzt
+- Radierer jetzt links, „Auswählen“ unten links (dort ist Platz für den längeren Namen)
+- Stärkenstufen nur noch mit der Zahl beschriftet, „mm“ steht in der Mitte
+- Mitte kürzer: Werkzeug, Stärke, Farbe (mit Deckkraft, wenn unter 100 %), „ohne Druck“ nur wenn der Stiftdruck aus ist
+- Sonst wie 0.13.1; Dateiformat unverändert
+
 ## 0.13.1
 
 - Werkzeugrad im Whiteboard Mode lässt sich leichter öffnen: Das Rutschen der Spitze beim Aufsetzen und leichtes Zittern beim Halten zählen nicht mehr als Strich
