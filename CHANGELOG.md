@@ -2,6 +2,15 @@
 
 Jede Version hat einen Abschnitt. Die Pipeline übernimmt ihn als Text des Releases.
 
+## 0.10.0
+
+- Seiten umsortieren: Seite in der Seitenleiste antippen, dann unten „Anfang“, „Hoch“, „Runter“ oder „Ende“
+- „Duplizieren“ legt direkt hinter der Seite eine vollständige Kopie an (Handschrift, Bilder, PDF-Inhalte, Papier, Seitengröße) und öffnet sie
+- Original und Kopie lassen sich unabhängig bearbeiten; die Handschrift bleibt Handschrift
+- Jeder Knopfdruck lässt sich einzeln rückgängig machen; Rückgängig beim Duplizieren entfernt nur die Kopie
+- Auf der ersten bzw. letzten Seite sind die sinnlosen Knöpfe gesperrt
+- Dateiformat unverändert: Mit 0.10.0 bearbeitete Notizen öffnet auch 0.9.0
+
 ## 0.9.0
 
 - Neues Werkzeug „Auswählen“: mit dem Stift ein Lasso um Handschrift ziehen; ausgewählt wird, was ganz darin liegt (alle vier Schreibwerkzeuge)
