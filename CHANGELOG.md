@@ -2,6 +2,12 @@
 
 Jede Version hat einen Abschnitt. Die Pipeline übernimmt ihn als Text des Releases.
 
+## 0.13.3
+
+- Werkzeugrad: Symbol und Name stehen in allen sechs Feldern mittig (vorher in vier Feldern zur Mitte hin versetzt)
+- Dafür ist der Werkzeugring etwas breiter und das Rad etwas größer (Durchmesser rund 3 % mehr); Farben und Stärken bleiben gleich groß
+- Sonst wie 0.13.2; Dateiformat unverändert
+
 ## 0.13.2
 
 - Werkzeugrad: Alle Beschriftungen bleiben mit Abstand in ihrem Feld; sie gehen nicht mehr bis an den Rand oder darüber hinaus. Passt ein Text nicht ganz, wird er etwas kleiner gesetzt
