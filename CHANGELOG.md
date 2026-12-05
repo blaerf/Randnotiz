@@ -2,6 +2,17 @@
 
 Jede Version hat einen Abschnitt. Die Pipeline übernimmt ihn als Text des Releases.
 
+## 0.12.0
+
+- Neuer Papierkorb: ganze Notizen und einzelne Seiten löschen und wiederherstellen. Nichts wird automatisch gelöscht
+- Seite löschen: in der Seitenleiste unten „In den Papierkorb“. Auch die letzte Seite; die Notiz bleibt dann mit einer neuen leeren Seite
+- Notiz löschen: in der Übersicht am Eintrag „…“ und „In den Papierkorb“
+- „Papierkorb“ links in der Leiste zeigt jeden Eintrag mit Vorschau, Art (ganze Notiz oder einzelne Seite), Löschzeitpunkt und Herkunft
+- Wiederherstellen legt Notizen in ihren Ordner zurück (fehlt er, unter „Alle Notizen“ mit Hinweis) und Seiten an ihre alte Stelle (fehlt die Notiz, als neue Notiz)
+- Einzelne Einträge endgültig löschen und „Papierkorb leeren“, jeweils mit Rückfrage
+- Der Papierkorb kommt mit in die Sicherung und beim Einlesen wieder in den Papierkorb, ohne doppelte Einträge
+- Sicherungen mit Papierkorbeinträgen lassen sich erst ab 0.12.0 einlesen; ältere Versionen lehnen sie ab, ohne etwas zu ändern. Sicherungen ohne Einträge bleiben wie bisher
+
 ## 0.11.0
 
 - Neuer „Whiteboard Mode“: In der geöffneten Notiz oben „Whiteboard Mode“ antippen. Die aktuelle Seite füllt den ganzen Bildschirm, statt der Leisten gibt es nur eine kleine schwebende Leiste
