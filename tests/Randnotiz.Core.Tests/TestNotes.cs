@@ -60,7 +60,7 @@ public static class TestNotes
     public static string Content(NotePage page) => JsonSerializer.Serialize(new
     {
         page.Width, page.Height, page.Background, page.Paper,
-        Objects = page.Objects.Select(o => new { o.Source, o.Bounds }),
+        Objects = page.Objects.Select(o => new { o.Source, o.Bounds, o.Rotation, o.Crop }),
         Strokes = page.Strokes.Select(s => new { s.Argb, s.Width, s.Kind, Points = s.Points.Select(p => new[] { p.X, p.Y, p.Pressure }) }),
     });
 }

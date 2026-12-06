@@ -16,15 +16,16 @@ internal sealed unsafe class PdfObjectWriter(NoteStore store, Guid noteId, nint 
 
     public void Draw(nint page, PageObject pageObject, ToPdf toPdf)
     {
-        var placement = UnitSquareTo(pageObject.Bounds, toPdf);
+        var placement = UnitSquareTo(pageObject.Bounds, pageObject.Rotation, toPdf);
         if (pageObject.Source.Kind == BackgroundKind.Pdf) DrawPdf(page, pageObject.Source, placement);
-        else DrawImage(page, pageObject.Source, placement);
+        else DrawImage(page, pageObject.Source, pageObject.Visible, placement);
     }
 
-    private void DrawImage(nint page, PageBackground source, Pdfium.Matrix placement)
+    /// <summary>Ein zugeschnittenes Bild kommt nur mit seinem Ausschnitt in die PDF; ausgeblendete Bildpunkte stehen nicht darin.</summary>
+    private void DrawImage(nint page, PageBackground source, ObjectCrop crop, Pdfium.Matrix placement)
     {
         var image = Pdfium.FPDFPageObj_NewImageObj(target);
-        PdfExporter.LoadImage(page, image, store.AssetPath(noteId, source.Asset));
+        PdfExporter.LoadImage(page, image, store.AssetPath(noteId, source.Asset), crop);
         PdfExporter.Check(Pdfium.FPDFPageObj_SetMatrix(image, &placement));
         Pdfium.FPDFPage_InsertObject(page, image);
     }
@@ -86,8 +87,11 @@ internal sealed unsafe class PdfObjectWriter(NoteStore store, Guid noteId, nint 
         finally { if (page != 0) Pdfium.FPDF_ClosePage(page); }
     }
 
-    private static Pdfium.Matrix UnitSquareTo(ObjectBounds bounds, ToPdf toPdf) => FromCorners(
-        toPdf((bounds.X, bounds.Bottom)), toPdf((bounds.Right, bounds.Bottom)), toPdf((bounds.X, bounds.Y)));
+    /// <summary>Gedreht wird um die Mitte von bounds; die Ecken sind die des ungedrehten Objekts.</summary>
+    private static Pdfium.Matrix UnitSquareTo(ObjectBounds bounds, double rotation, ToPdf toPdf) => FromCorners(
+        toPdf(ObjectGeometry.ToPage(bounds, rotation, bounds.X, bounds.Bottom)),
+        toPdf(ObjectGeometry.ToPage(bounds, rotation, bounds.Right, bounds.Bottom)),
+        toPdf(ObjectGeometry.ToPage(bounds, rotation, bounds.X, bounds.Y)));
 
     /// <summary>In PDF zeigt y nach oben: (0,0) ist unten links, (1,0) unten rechts, (0,1) oben links.</summary>
     private static Pdfium.Matrix FromCorners((float X, float Y) bottomLeft, (float X, float Y) bottomRight, (float X, float Y) topLeft) => new()

@@ -10,8 +10,10 @@ internal static partial class BackupFormat
     /// <summary>Version 2, wenn eine Notiz Striche mit Strichart enthält (ab 0.7.0). Version 3, wenn eine Notiz ein Papiermuster
     /// hat (ab 0.8.0, Notizdatei Version 3). Version 4, wenn der Papierkorb Einträge hat (ab 0.12.0).
     /// Ältere Programme lehnen die Sicherung dann mit „stammt aus einer neueren Version“ ab,
-    /// statt sie als beschädigt zu melden oder Muster bzw. den Papierkorb still zu verlieren. Sonst bleibt es bei Version 1.</summary>
-    public const int PlainSchema = 1, SchemaWithStrokeKinds = 2, SchemaWithPaper = 3, SchemaWithTrash = 4, NewestSchema = SchemaWithTrash;
+    /// statt sie als beschädigt zu melden oder Muster bzw. den Papierkorb still zu verlieren. Sonst bleibt es bei Version 1.
+    /// Version 5, wenn eine Notiz (auch im Papierkorb) ein gedrehtes oder zugeschnittenes Bild hat (ab 0.14.0, Notizdatei Version 4).</summary>
+    public const int PlainSchema = 1, SchemaWithStrokeKinds = 2, SchemaWithPaper = 3, SchemaWithTrash = 4, SchemaWithImageEdits = 5,
+        NewestSchema = SchemaWithImageEdits;
     public const string FormatName = "Randnotiz-Sicherung";
     public const string ManifestEntry = "manifest.json", ManifestHashEntry = "manifest.sha256", FoldersEntry = "folders.json";
     public const string NotesPrefix = "notes/", TrashPrefix = "trash/";

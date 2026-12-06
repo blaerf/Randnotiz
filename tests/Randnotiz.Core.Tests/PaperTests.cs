@@ -238,9 +238,9 @@ public class PaperTests
         var note = new Note { Title = "x", Pages = { new NotePage() } };
         t.Store.Save(note);
         var file = NoteFile(t.Store, note);
-        File.WriteAllText(file, File.ReadAllText(file).Replace("\"schema\":1", "\"schema\":4"));
+        File.WriteAllText(file, File.ReadAllText(file).Replace("\"schema\":1", "\"schema\":5"));
         var e = Assert.Throws<RandnotizException>(() => t.Store.Load(note.Id));
-        Assert.Contains("Unbekannte Dateiversion 4", e.Message);
+        Assert.Contains("Unbekannte Dateiversion 5", e.Message);
     }
 
     // --- Sicherung ---

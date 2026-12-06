@@ -15,7 +15,9 @@ public sealed class NoteStore(string root)
     /// die Notiz zu öffnen und dabei die Objekte zu verlieren.</summary>
     /// <summary>Version 3, sobald eine Seite ein Papiermuster hat (ab 0.8.0). 0.7.1 würde das Feld „paper“ sonst überlesen
     /// und beim nächsten Speichern still verlieren; so meldet es „Unbekannte Dateiversion 3“ und lässt die Dateien in Ruhe.</summary>
-    private const int PlainNoteSchema = 1, NoteWithObjectsSchema = 2, NoteWithPaperSchema = 3;
+    /// <summary>Version 4, sobald ein Bild gedreht oder zugeschnitten ist (ab 0.14.0). 0.13.x würde „rotation“ und „crop“ überlesen,
+    /// das Bild ungedreht und ganz zeigen und beim nächsten Speichern beides still verlieren; so meldet es „Unbekannte Dateiversion 4“.</summary>
+    private const int PlainNoteSchema = 1, NoteWithObjectsSchema = 2, NoteWithPaperSchema = 3, NoteWithImageEditsSchema = 4;
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -230,7 +232,7 @@ public sealed class NoteStore(string root)
     {
         var f = JsonSerializer.Deserialize<NoteFile>(File.ReadAllBytes(Path.Combine(NoteDir(id), "note.json")), Json)
                 ?? throw new InvalidDataException("Leere Notizdatei");
-        CheckSchema(f.Schema, NoteWithPaperSchema);
+        CheckSchema(f.Schema, NoteWithImageEditsSchema);
         if (f.Id != id || f.Title is null || f.Pages is null) throw new InvalidDataException("Ungültige Notizdatei");
         return f;
     }
@@ -259,6 +261,7 @@ public sealed class NoteStore(string root)
     internal static int NoteSchemaFor(IEnumerable<NotePage> pages)
     {
         var list = pages.ToList();
+        if (list.Any(p => p.Objects.Any(o => o.IsEdited))) return NoteWithImageEditsSchema;
         if (list.Any(p => p.Paper != PaperPattern.Plain)) return NoteWithPaperSchema;
         return list.Any(p => p.Objects.Length > 0) ? NoteWithObjectsSchema : PlainNoteSchema;
     }
@@ -275,6 +278,10 @@ public sealed class NoteStore(string root)
     {
         if (pageObject is not { Source.Asset: not null, Bounds: { Width: > 0, Height: > 0 } })
             throw new InvalidDataException("Ungültiges Objekt");
+        if (!double.IsFinite(pageObject.Rotation) || pageObject.Rotation < 0 || pageObject.Rotation >= 360)
+            throw new InvalidDataException("Ungültige Drehung");
+        if (pageObject.Crop is { IsValid: false }) throw new InvalidDataException("Ungültiger Ausschnitt");
+        if (pageObject.IsEdited && pageObject.Source.Kind != BackgroundKind.Image) throw new InvalidDataException("Ungültiges Objekt");
     }
 
     private void CheckAsset(Guid noteId, PageBackground source)

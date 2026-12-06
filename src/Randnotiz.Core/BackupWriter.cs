@@ -77,9 +77,12 @@ public static class BackupWriter
             // oder, schlimmer, eine künftige Version könnte sie überlesen. Ohne Einträge bleibt die Sicherung für ältere Programme lesbar.
             foreach (var id in trashEntries)
             {
+                schema = Math.Max(schema, BackupFormat.SchemaWithTrash);
                 foreach (var (name, data) in trash.ReadFiles(id))
+                {
                     entries.Add(Add(archive, $"{BackupFormat.TrashPrefix}{id:N}/{name}", data));
-                schema = BackupFormat.SchemaWithTrash;
+                    if (name.EndsWith("/note.json", StringComparison.Ordinal)) schema = Math.Max(schema, SchemaFor("note.json", data));
+                }
             }
             var app = typeof(BackupWriter).Assembly.GetName().Version?.ToString(3) ?? "";
             var manifest = JsonSerializer.SerializeToUtf8Bytes(
@@ -93,7 +96,13 @@ public static class BackupWriter
     /// <summary>Welche Sicherungsversion eine Datei der Notiz verlangt.</summary>
     private static int SchemaFor(string name, byte[] data)
     {
-        if (name == "note.json") return SchemaOf(data) >= 3 ? BackupFormat.SchemaWithPaper : BackupFormat.PlainSchema;
+        if (name == "note.json")
+            return SchemaOf(data) switch
+            {
+                >= 4 => BackupFormat.SchemaWithImageEdits,
+                3 => BackupFormat.SchemaWithPaper,
+                _ => BackupFormat.PlainSchema,
+            };
         if (name.StartsWith("ink/", StringComparison.Ordinal)) return SchemaOf(data) > 1 ? BackupFormat.SchemaWithStrokeKinds : BackupFormat.PlainSchema;
         return BackupFormat.PlainSchema;
     }

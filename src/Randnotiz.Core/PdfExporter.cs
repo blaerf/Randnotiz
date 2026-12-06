@@ -139,9 +139,11 @@ public static unsafe class PdfExporter
         Pdfium.FPDFPage_InsertObject(page, path);
     }
 
-    internal static void LoadImage(nint page, nint img, string file)
+    /// <summary>Lädt ein Bild in ein Bildobjekt. Ein JPEG ohne Ausschnitt geht unverändert hinein. Ein Ausschnitt wird aus den
+    /// gelesenen Bildpunkten genommen und verlustfrei eingebettet; das JPEG wird dabei nicht noch einmal verlustbehaftet gespeichert.</summary>
+    internal static void LoadImage(nint page, nint img, string file, ObjectCrop? crop = null)
     {
-        if (file.EndsWith(".jpg", StringComparison.Ordinal))
+        if (file.EndsWith(".jpg", StringComparison.Ordinal) && (crop ?? ObjectCrop.Full) == ObjectCrop.Full)
         {
             var data = File.ReadAllBytes(file);
             fixed (byte* p = data)
@@ -151,7 +153,9 @@ public static unsafe class PdfExporter
             }
             return;
         }
-        using var src = SKBitmap.Decode(file) ?? throw new RandnotizException("Die Grafik kann nicht gelesen werden.");
+        using var decoded = SKBitmap.Decode(file) ?? throw new RandnotizException("Die Grafik kann nicht gelesen werden.");
+        using var part = BackgroundRenderer.Part(decoded, crop ?? ObjectCrop.Full);
+        var src = part ?? decoded;
         // Transparenz auf Weiß legen, wie in der Anzeige.
         using var flat = new SKBitmap(new SKImageInfo(src.Width, src.Height, SKColorType.Bgra8888, SKAlphaType.Premul));
         using (var canvas = new SKCanvas(flat))

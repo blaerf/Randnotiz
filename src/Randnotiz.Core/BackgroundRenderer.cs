@@ -21,12 +21,24 @@ public sealed class BackgroundRenderer(NoteStore store) : IDisposable
 
     /// <summary>Zeichnet eine Vorlage in der Größe width × height (Seiteneinheiten).</summary>
     public RenderedPage Render(Guid noteId, PageBackground source, double width, double height, double scale)
+        => Render(noteId, source, width, height, scale, ObjectCrop.Full);
+
+    /// <summary>Zeichnet den Ausschnitt crop einer Vorlage in der Größe width × height (Seiteneinheiten).
+    /// Ausschnitte gibt es nur bei Bildern; sie werden auf ganze Bildpunkte gerundet wie im PDF-Export.</summary>
+    public RenderedPage Render(Guid noteId, PageBackground source, double width, double height, double scale, ObjectCrop crop)
     {
         scale = Math.Min(scale, MaxSide / Math.Max(width, height));
         var w = Math.Max(1, (int)Math.Round(width * scale));
         var h = Math.Max(1, (int)Math.Round(height * scale));
         var path = store.AssetPath(noteId, source.Asset);
-        return source.Kind == BackgroundKind.Pdf ? RenderPdf(path, source.PageIndex, w, h) : RenderImage(path, w, h);
+        return source.Kind == BackgroundKind.Pdf ? RenderPdf(path, source.PageIndex, w, h) : RenderImage(path, w, h, crop);
+    }
+
+    /// <summary>Größe eines Bildes in Bildpunkten, ohne es ganz zu lesen.</summary>
+    public (int Width, int Height) ImageSize(Guid noteId, PageBackground source)
+    {
+        using var codec = SKCodec.Create(store.AssetPath(noteId, source.Asset)) ?? throw new RandnotizException("Die Grafik kann nicht gelesen werden.");
+        return (codec.Info.Width, codec.Info.Height);
     }
 
     private RenderedPage RenderPdf(string path, int index, int w, int h)
@@ -61,10 +73,12 @@ public sealed class BackgroundRenderer(NoteStore store) : IDisposable
         return new(w, h, buffer);
     }
 
-    private static RenderedPage RenderImage(string path, int w, int h)
+    private static RenderedPage RenderImage(string path, int w, int h, ObjectCrop crop)
     {
-        using var src = SKBitmap.Decode(path) ?? throw new RandnotizException("Die Grafik kann nicht gelesen werden.");
-        using var image = SKImage.FromBitmap(src);
+        using var decoded = SKBitmap.Decode(path) ?? throw new RandnotizException("Die Grafik kann nicht gelesen werden.");
+        // Nur den Ausschnitt weitergeben: So mischt die Glättung am Rand nichts von ausgeblendeten Bildpunkten hinein.
+        using var part = Part(decoded, crop);
+        using var image = SKImage.FromBitmap(part ?? decoded);
         using var dst = new SKBitmap(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Premul));
         using (var canvas = new SKCanvas(dst))
         {
@@ -72,6 +86,20 @@ public sealed class BackgroundRenderer(NoteStore store) : IDisposable
             canvas.DrawImage(image, new SKRect(0, 0, w, h), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
         }
         return new(w, h, dst.Bytes);
+    }
+
+    /// <summary>Der Ausschnitt als eigenes Bild; null beim ganzen Bild. Das gelesene Bild bleibt unverändert.</summary>
+    internal static SKBitmap? Part(SKBitmap image, ObjectCrop crop)
+    {
+        var area = ImageCropping.PixelArea(crop, image.Width, image.Height);
+        if (area == (0, 0, image.Width, image.Height)) return null;
+        var part = new SKBitmap();
+        if (!image.ExtractSubset(part, SKRectI.Create(area.X, area.Y, area.Width, area.Height)))
+        {
+            part.Dispose();
+            throw new RandnotizException("Der Bildausschnitt kann nicht gelesen werden.");
+        }
+        return part;
     }
 
     private void Close()

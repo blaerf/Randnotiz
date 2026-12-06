@@ -50,10 +50,14 @@ public static class PageThumbnail
     private static void DrawObject(SKCanvas canvas, BackgroundRenderer renderer, Guid noteId, PageObject pageObject, double scale)
     {
         var bounds = pageObject.Bounds;
-        var image = renderer.Render(noteId, pageObject.Source, bounds.Width, bounds.Height, scale);
+        var image = renderer.Render(noteId, pageObject.Source, bounds.Width, bounds.Height, scale, pageObject.Visible);
         var target = SKRect.Create(
             (float)(bounds.X * scale), (float)(bounds.Y * scale), (float)(bounds.Width * scale), (float)(bounds.Height * scale));
+        canvas.Save();
+        // Gedreht wird um die Mitte des sichtbaren Ausschnitts, im Uhrzeigersinn wie auf dem Bildschirm.
+        if (pageObject.Rotation != 0) canvas.RotateDegrees((float)pageObject.Rotation, target.MidX, target.MidY);
         DrawImage(canvas, image, target);
+        canvas.Restore();
     }
 
     private static void DrawLayer(SKCanvas canvas, InkLayer layer)

@@ -214,6 +214,17 @@ public sealed class NoteEditor(Note note)
         ChangeObjects(page, page.Objects.Replace(existing, existing with { Bounds = bounds }));
     }
 
+    /// <summary>Ersetzt genau ein Objekt durch seine geänderte Fassung (gleiche Id), etwa nach Drehen oder Zuschneiden.
+    /// Ein Undo-Schritt; Striche und andere Objekte bleiben unberührt. Drehung und Ausschnitt gibt es nur für Bilder.</summary>
+    public void ReplaceObject(NotePage page, PageObject changed)
+    {
+        if (changed.IsEdited && changed.Source.Kind != BackgroundKind.Image)
+            throw new ArgumentException("Nur Bilder lassen sich drehen und zuschneiden.", nameof(changed));
+        if (FindObject(page, changed.Id) is not { } existing || existing == changed) return;
+        if (existing.Source != changed.Source) throw new ArgumentException("Das Objekt zeigt eine andere Vorlage.", nameof(changed));
+        ChangeObjects(page, page.Objects.Replace(existing, changed));
+    }
+
     public void RemoveObject(NotePage page, Guid objectId)
     {
         if (FindObject(page, objectId) is { } existing) ChangeObjects(page, page.Objects.Remove(existing));
