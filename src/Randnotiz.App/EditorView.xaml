@@ -45,6 +45,11 @@
     <Border x:Name="ObjectBar" DockPanel.Dock="Top" Visibility="Collapsed" Background="{StaticResource AccentSoft}" Padding="16,2,12,2">
       <DockPanel>
         <Button x:Name="DeleteObjectButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconDelete}" Content="Objekt löschen" IsEnabled="False" Click="OnDeleteObject" />
+        <!-- ab 0.14.0: nur für Bilder. Beim Zuschneiden ersetzen Übernehmen/Abbrechen/Ganzes Bild die übrigen Knöpfe. -->
+        <Button x:Name="CropButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconCrop}" Content="Zuschneiden" Visibility="Collapsed" Click="OnCrop" ToolTip="Sichtbaren Ausschnitt des Bildes festlegen. Ausgeblendete Teile bleiben erhalten." />
+        <Button x:Name="CropApplyButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconCheck}" Content="Übernehmen" Visibility="Collapsed" Click="OnCropApply" />
+        <Button x:Name="CropCancelButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconClose}" Content="Abbrechen" Visibility="Collapsed" Click="OnCropCancel" />
+        <Button x:Name="CropWholeButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconPicture}" Content="Ganzes Bild" Visibility="Collapsed" Click="OnCropWhole" ToolTip="Alle ausgeblendeten Teile wieder zeigen (erst „Übernehmen“ ändert das Bild)" />
         <TextBlock x:Name="ObjectHint" VerticalAlignment="Center" FontSize="17" TextWrapping="Wrap" />
       </DockPanel>
     </Border>

@@ -280,12 +280,54 @@ public sealed class InkSurface : Border
         _objects.SetZoom(zoom);
         _selection.SetZoom(zoom);
     }
-    public bool ObjectNeedsPicture(Guid objectId, int pixelWidth) => _objectLayer.NeedsPicture(objectId, pixelWidth);
-    public void SetObjectPicture(Guid objectId, BitmapSource picture, int pixelWidth) => _objectLayer.SetPicture(objectId, picture, pixelWidth);
+
+    /// <summary>So ist das Objekt zu zeichnen: beim Zuschneiden als ganzes Bild, sonst wie gespeichert.
+    /// Während einer Bewegung wird das vorhandene Bild nur mitgezogen, nicht neu gezeichnet.</summary>
+    public PageObject PictureOf(PageObject pageObject) => _objects.IsCropping ? _objects.Shown(pageObject) : pageObject;
+
+    public bool ObjectNeedsPicture(PageObject pictureOf, int pixelWidth) => _objectLayer.NeedsPicture(pictureOf.Id, pixelWidth, pictureOf.Visible);
+    public void SetObjectPicture(PageObject pictureOf, BitmapSource picture, int pixelWidth)
+        => _objectLayer.SetPicture(pictureOf.Id, picture, pixelWidth, pictureOf.Visible, _objects.Shown(pictureOf));
+
+    // --- Drehen und Zuschneiden von Bildern (ab 0.14.0) ---
+
+    public bool SelectedObjectIsImage => _objects.SelectedIsImage;
+    public PageObject? SelectedObject => _objects.Selected;
+    public double? SelectedObjectRotation => _objects.ShownRotation;
+    public bool IsCropping => _objects.IsCropping;
+
+    public void BeginCrop((int Width, int Height)? pixels)
+    {
+        FinishInput();
+        _objects.BeginCrop(pixels);
+    }
+
+    public void ShowWholeImage() => _objects.ShowWholeImage();
+
+    /// <summary>Mitte des Drehgriffs auf dem Blatt, null ohne gewähltes Bild (auch für den Selbsttest).</summary>
+    public (double X, double Y)? RotationHandlePosition => _objects.RotationHandle();
+
+    /// <summary>Mitte eines Zuschneidegriffs wie angezeigt; Inside: Mitte des Ausschnitts. Null außerhalb des Zuschneidens.</summary>
+    public (double X, double Y)? CropHandlePosition(CropHandle handle) => _objects.IsCropping ? _objects.CropHandleCenter(handle) : null;
+
+    /// <summary>Der beim Zuschneiden gerade gezeigte Ausschnitt.</summary>
+    public ObjectCrop? CropArea => _objects.CropArea;
+
+    public void ApplyCrop()
+    {
+        FinishInput();
+        _objects.ApplyCrop();
+    }
+
+    public void CancelCrop()
+    {
+        FinishInput();
+        _objects.CancelCrop();
+    }
 
     private void ShowObjects()
     {
-        if (_objects.Page is { } page) _objectLayer.Show(page.Objects, _objects.ShownBounds);
+        if (_objects.Page is { } page) _objectLayer.Show(page.Objects, _objects.Shown);
         _objectHandles.InvalidateVisual();
         SelectedObjectChanged?.Invoke();
     }

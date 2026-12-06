@@ -398,14 +398,16 @@ public partial class EditorView : UserControl
                 }
                 _drawnBackground = (page, scale);
             }
-            foreach (var pageObject in page.Objects)
+            foreach (var stored in page.Objects)
             {
+                // Beim Zuschneiden das ganze Bild, sonst nur den sichtbaren Ausschnitt in passender Auflösung.
+                var pageObject = Surface.PictureOf(stored);
                 var pixelWidth = PixelWidth(pageObject);
-                if (!Surface.ObjectNeedsPicture(pageObject.Id, pixelWidth)) continue;
-                var (width, height) = (pageObject.Bounds.Width, pageObject.Bounds.Height);
-                var picture = await Task.Run(() => Bitmaps.Create(_renderer.Render(Note.Id, pageObject.Source, width, height, scale)));
+                if (!Surface.ObjectNeedsPicture(pageObject, pixelWidth)) continue;
+                var (width, height, crop) = (pageObject.Bounds.Width, pageObject.Bounds.Height, pageObject.Visible);
+                var picture = await Task.Run(() => Bitmaps.Create(_renderer.Render(Note.Id, pageObject.Source, width, height, scale, crop)));
                 if (version != _renderVersion || _closed) return;
-                Surface.SetObjectPicture(pageObject.Id, picture, pixelWidth);
+                Surface.SetObjectPicture(pageObject, picture, pixelWidth);
             }
             BackgroundReady = true;
         }
@@ -419,7 +421,7 @@ public partial class EditorView : UserControl
 
     private int PixelWidth(PageObject pageObject) => (int)Math.Round(pageObject.Bounds.Width * PixelsPerUnit);
 
-    private bool ObjectsNeedPicture() => Surface.Page!.Objects.Any(o => Surface.ObjectNeedsPicture(o.Id, PixelWidth(o)));
+    private bool ObjectsNeedPicture() => Surface.Page!.Objects.Select(Surface.PictureOf).Any(o => Surface.ObjectNeedsPicture(o, PixelWidth(o)));
 
     // --- Bedienung ---
 
@@ -818,13 +820,38 @@ public partial class EditorView : UserControl
     private void ShowObjectHint()
     {
         var hasSelection = Surface.SelectedObjectId is not null;
+        var cropping = Surface.IsCropping;
         DeleteObjectButton.IsEnabled = hasSelection;
-        ObjectHint.Text = hasSelection
-            ? "Objekt gewählt: ziehen verschiebt, Ecken ändern die Größe. Zum Schreiben „Stift“ wählen."
-            : Surface.Page?.Objects.IsEmpty == false
-                ? "Objekt antippen, um es auszuwählen. Zum Schreiben „Stift“ wählen."
-                : "Auf diesem Blatt gibt es noch keine Objekte. Über „Einfügen“ kommen welche dazu.";
+        DeleteObjectButton.Visibility = cropping ? Visibility.Collapsed : Visibility.Visible;
+        CropButton.Visibility = !cropping && Surface.SelectedObjectIsImage ? Visibility.Visible : Visibility.Collapsed;
+        CropApplyButton.Visibility = CropCancelButton.Visibility = CropWholeButton.Visibility = cropping ? Visibility.Visible : Visibility.Collapsed;
+        ObjectHint.Text = cropping
+            ? "Zuschneiden: Griffe an Ecken und Kanten ziehen, in der Mitte ziehen verschiebt den Ausschnitt. Ausgeblendetes bleibt erhalten."
+            : Surface.SelectedObjectIsImage
+                ? $"Bild gewählt ({Math.Round(Surface.SelectedObjectRotation ?? 0) % 360}°): ziehen verschiebt, Ecken ändern die Größe, der runde Griff dreht (rastet bei 0°, 90°, 180°, 270° ein)."
+                : hasSelection
+                    ? "Objekt gewählt: ziehen verschiebt, Ecken ändern die Größe. Zum Schreiben „Stift“ wählen."
+                    : Surface.Page?.Objects.IsEmpty == false
+                        ? "Objekt antippen, um es auszuwählen. Zum Schreiben „Stift“ wählen."
+                        : "Auf diesem Blatt gibt es noch keine Objekte. Über „Einfügen“ kommen welche dazu.";
+        // Beim Zuschneiden braucht der Rahmen das ganze Bild, danach wieder den Ausschnitt.
+        if (Surface.Page is not null && ObjectsNeedPicture()) ScheduleRender();
     }
+
+    // --- Bilder zuschneiden (ab 0.14.0) ---
+
+    private void OnCrop(object s, RoutedEventArgs e)
+    {
+        if (Surface.SelectedObject is not { Source.Kind: BackgroundKind.Image } image) return;
+        (int, int)? pixels = null;
+        try { pixels = _renderer.ImageSize(Note.Id, image.Source); }
+        catch (Exception ex) when (ex is RandnotizException or System.IO.IOException) { /* ohne Bildpunkte geht es auch, nur ohne Einrasten auf ganze Punkte */ }
+        Surface.BeginCrop(pixels);
+    }
+
+    private void OnCropApply(object s, RoutedEventArgs e) => Surface.ApplyCrop();
+    private void OnCropCancel(object s, RoutedEventArgs e) => Surface.CancelCrop();
+    private void OnCropWhole(object s, RoutedEventArgs e) => Surface.ShowWholeImage();
 
     private void OnDeleteObject(object s, RoutedEventArgs e) => DeleteSelectedObject();
 
@@ -839,6 +866,12 @@ public partial class EditorView : UserControl
     public void Undo()
     {
         FinishInput();
+        // Während des Zuschneidens nimmt Rückgängig nur das Zuschneiden zurück; frühere Schritte bleiben.
+        if (Surface.IsCropping)
+        {
+            Surface.CancelCrop();
+            return;
+        }
         Surface.ClearSelection();
         if (_editor.Undo() is { } page && page != Surface.Page) ShowPage(Note.Pages.IndexOf(page));
         UndoButton.IsEnabled = _editor.CanUndo;
@@ -849,6 +882,7 @@ public partial class EditorView : UserControl
         base.OnPreviewKeyDown(e);
         if (e.Key == Key.Escape)
         {
+            Surface.CancelCrop();
             CloseWheel();
             CloseMenus();
             Surface.ClearSelection();
