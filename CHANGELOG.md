@@ -2,6 +2,11 @@
 
 Jede Version hat einen Abschnitt. Die Pipeline übernimmt ihn als Text des Releases.
 
+## 0.13.4
+
+- Werkzeugrad mit Hover-Effekt: Was unter der schwebenden Stiftspitze (oder der Maus) liegt, wird hervorgehoben – Werkzeug, Farbe, Stärke, Mitte, Bogen und X. Gesperrte Teile leuchten nicht auf
+- Sonst wie 0.13.3; Dateiformat unverändert
+
 ## 0.13.3
 
 - Werkzeugrad: Symbol und Name stehen in allen sechs Feldern mittig (vorher in vier Feldern zur Mitte hin versetzt)
