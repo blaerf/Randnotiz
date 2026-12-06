@@ -605,6 +605,53 @@ internal static class WhiteboardUiTests
             var bad = layout.Where(t => !t.Fits).Select(t => $"„{t.Text}“").ToList();
             Check(bad.Count == 0, $"{name}: alle {layout.Count} Texte mit {ToolWheel.TextMargin} DIP Abstand im Bereich, kleinste Schrift {layout.Min(t => t.Size):0.0}" + (bad.Count > 0 ? " – zu breit: " + string.Join(", ", bad) : ""));
         }
+        // Hover (ab 0.13.4): schwebende Stiftspitze hebt das Ziel hervor, ändert aber nichts
+        var tools = ToolSettingsOf(win);
+        var before = WheelTools(tools);
+        var page = Page(editor);
+        var strokes = page.Strokes;
+        editor.LeaveWhiteboard();
+        Select(editor, "PenTool");
+        await EnterWithPen(win, editor, pen);
+        await LongPress(pen, surface, new Point(450, 450));
+        wheel = Overlay(editor).Wheel;
+        foreach (var (point, expected, name) in new (Point, WheelHit, string)[]
+        {
+            (ToolWheel.ToolPoint(WheelTool.Pencil), new(WheelPart.Tool, (int)WheelTool.Pencil), "Bleistift"),
+            (ToolWheel.ToolPoint(WheelTool.Pen), new(WheelPart.Tool, (int)WheelTool.Pen), "aktiver Stift"),
+            (ToolWheel.ColorPoint(RedIndex), new(WheelPart.Color, RedIndex), "Rot"),
+            (ToolWheel.WidthPoint(2), new(WheelPart.Width, 2), "Stärke 1"),
+            (ToolWheel.CenterPoint, new(WheelPart.Center), "Mitte"),
+            (ToolWheel.ClosePoint, new(WheelPart.Close), "X"),
+        })
+        {
+            pen.Hover(pen.Position(wheel, point));
+            await Task.Delay(50);
+            Check(wheel.HoverTarget == expected, $"Hover über {name}: hervorgehoben ({wheel.HoverTarget})");
+            if (name is "Bleistift" or "X") { await Settle(); Shot(win, $"wb-12-hover-{name}"); await ScreenPhoto($"wb-12-hover-{name}"); }
+        }
+        pen.Hover(pen.Position(wheel, ToolWheel.ArcPoint(0.3)));
+        await Task.Delay(50);
+        Check(wheel.HoverTarget?.Part == WheelPart.Arc, "Hover über dem Bogen: Griff hervorgehoben");
+        pen.Hover(pen.Position(Overlay(editor), new Point(40, 40)));
+        await Task.Delay(50);
+        Check(wheel.HoverTarget is null, "Stift neben dem Rad: nichts hervorgehoben");
+        pen.Hover(pen.Position(wheel, ToolWheel.ToolPoint(WheelTool.Fountain)));
+        pen.LeaveRange();
+        await Task.Delay(50);
+        Check(wheel.HoverTarget is null, "Stift aus der Reichweite: nichts hervorgehoben");
+        Check(WheelTools(tools) == before && page.Strokes == strokes && editor.IsWheelOpen, "Hover ändert keine Einstellung, keinen Strich, Rad bleibt offen");
+        // Bei Radierer: Farben und Stärken sind gesperrt und leuchten nicht auf
+        pen.Tap(wheel, ToolWheel.ToolPoint(WheelTool.Eraser));
+        await LongPress(pen, surface, new Point(450, 450));
+        pen.Hover(pen.Position(wheel, ToolWheel.ColorPoint(RedIndex)));
+        await Task.Delay(50);
+        Check(wheel.HoverTarget is null, "Radierer: gesperrte Farbe leuchtet nicht auf");
+        pen.Hover(pen.Position(wheel, ToolWheel.ToolPoint(WheelTool.Pen)));
+        await Task.Delay(50);
+        Check(wheel.HoverTarget == new WheelHit(WheelPart.Tool, (int)WheelTool.Pen), "Radierer: Werkzeug leuchtet auf");
+        pen.Tap(wheel, ToolWheel.ToolPoint(WheelTool.Pen));
+        await LongPress(pen, surface, new Point(450, 450));
         wheel.Show(WheelTool.Highlighter, InkKind.Highlighter, new ToolSetting(0x05695F, 12, 100, false), false);
         await Settle();
         Shot(win, "wb-11-lange-texte");

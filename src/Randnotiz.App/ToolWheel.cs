@@ -32,6 +32,8 @@ public sealed class ToolWheel : FrameworkElement
     private bool _detailsOpen;
     /// <summary>Wo der laufende Tipp aufgesetzt hat; null: kein Tipp.</summary>
     private WheelHit? _press;
+    /// <summary>Ziel unter der schwebenden Stiftspitze oder der Maus (ab 0.13.4); null: keins.</summary>
+    private WheelHit? _hover;
     private bool _draggingArc;
 
     public event Action<WheelTool>? ToolChosen;
@@ -49,12 +51,16 @@ public sealed class ToolWheel : FrameworkElement
         Stylus.SetIsFlicksEnabled(this, false);
         Stylus.SetIsTapFeedbackEnabled(this, false);
         AutomationProperties.SetName(this, "Werkzeugrad");
+        // Beim nächsten Öffnen nichts Altes hervorheben
+        IsVisibleChanged += (_, _) => { if (!IsVisible) ClearHover(); };
     }
 
     public WheelTool Tool => _tool;
     public bool DetailsOpen => _detailsOpen;
     /// <summary>Angezeigte Werte; null bei Radierer und Auswählen.</summary>
     public ToolSetting? Setting => _setting;
+    /// <summary>Für Tests: das gerade hervorgehobene Ziel.</summary>
+    public WheelHit? HoverTarget => _hover;
 
     /// <summary>Das Rad zeigt die neun Farben der Werkzeugmenüs; Rgb ohne Deckkraft.</summary>
     public void SetColors(IReadOnlyList<(uint Rgb, string Name)> colors)
@@ -96,6 +102,44 @@ public sealed class ToolWheel : FrameworkElement
 
     private static bool IsPen(StylusDevice? d) => d?.TabletDevice?.Type == TabletDeviceType.Stylus;
 
+    // --- Hover (ab 0.13.4): Was unter der schwebenden Stiftspitze bzw. der Maus liegt, wird hervorgehoben ---
+
+    protected override void OnStylusInAirMove(StylusEventArgs e)
+    {
+        base.OnStylusInAirMove(e);
+        if (IsPen(e.StylusDevice)) SetHover(e.GetPosition(this));
+    }
+
+    protected override void OnStylusLeave(StylusEventArgs e) { base.OnStylusLeave(e); ClearHover(); }
+    protected override void OnStylusOutOfRange(StylusEventArgs e) { base.OnStylusOutOfRange(e); ClearHover(); }
+    protected override void OnMouseLeave(MouseEventArgs e) { base.OnMouseLeave(e); if (e.StylusDevice is null) ClearHover(); }
+
+    /// <summary>Nur bedienbare Ziele leuchten auf: bei Radierer und Auswählen also weder Farben noch Stärken, Bogen oder Mitte.</summary>
+    private void SetHover(Point p)
+    {
+        var hit = HitAt(p);
+        var usable = hit.Part switch
+        {
+            WheelPart.Tool or WheelPart.Close => true,
+            WheelPart.Center or WheelPart.Arc or WheelPart.Width => Writing,
+            WheelPart.Color => Writing && hit.Index < _colors.Count,
+            _ => false,
+        };
+        WheelHit? hover = usable ? hit with { Angle = 0 } : null;
+        if (hover == _hover) return;
+        _hover = hover;
+        InvalidateVisual();
+    }
+
+    private void ClearHover()
+    {
+        if (_hover is null) return;
+        _hover = null;
+        InvalidateVisual();
+    }
+
+    private bool Hovered(WheelPart part, int index = -1) => _press is null && _hover is { } h && h.Part == part && (index < 0 || h.Index == index);
+
     protected override void OnStylusDown(StylusDownEventArgs e)
     {
         base.OnStylusDown(e);
@@ -136,7 +180,9 @@ public sealed class ToolWheel : FrameworkElement
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        if (e.StylusDevice is null && IsMouseCaptured) Drag(e.GetPosition(this));
+        if (e.StylusDevice is not null) return;
+        if (IsMouseCaptured) Drag(e.GetPosition(this));
+        else SetHover(e.GetPosition(this));
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
@@ -227,7 +273,8 @@ public sealed class ToolWheel : FrameworkElement
             var angle = G.ToolAngle(tool);
             var active = tool == _tool;
             var pressed = _press is { Part: WheelPart.Tool } p && p.Index == index;
-            var fill = active ? accent : pressed ? Res("Press") : Brushes.White;
+            var hovered = Hovered(WheelPart.Tool, index);
+            var fill = active ? (hovered ? Res("AccentHover") : accent) : pressed ? Res("Press") : hovered ? Res("AccentTile") : Brushes.White;
             dc.DrawGeometry(fill, new Pen(Res("Line"), 1), Sector(angle - 30 + 1.2, angle + 30 - 1.2, G.ToolInner, G.ToolOuter));
             var ink = active ? Brushes.White : Res("Ink");
             // Symbol und Name übereinander, waagerecht um die Mitte des Segments. Der Name liegt auf der Seite zur Radmitte hin,
@@ -247,13 +294,16 @@ public sealed class ToolWheel : FrameworkElement
             var to = value > 180 ? value - 360 : value;
             if (to > G.ArcStart + 0.5)
                 dc.DrawGeometry(null, new Pen(accent, 8) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, Arc(G.ArcStart, to, G.ArcTrack));
-            dc.DrawEllipse(accent, new Pen(Brushes.White, 3), Spot(value, G.ArcTrack), _draggingArc ? 14 : 12, _draggingArc ? 14 : 12);
+            var thumb = _draggingArc || Hovered(WheelPart.Arc) ? 14 : 12;
+            if (Hovered(WheelPart.Arc)) dc.DrawEllipse(Res("Press"), null, Spot(value, G.ArcTrack), 18, 18);
+            dc.DrawEllipse(accent, new Pen(Brushes.White, 3), Spot(value, G.ArcTrack), thumb, thumb);
         }
         else dc.DrawGeometry(null, new Pen(Res("Frame"), 8) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, Arc(G.ArcStart, G.ArcEnd, G.ArcTrack));
 
         // Mitte: Werkzeug und Werte
-        var centerFill = _press is { Part: WheelPart.Center } && Writing ? Res("Press") : _detailsOpen ? Res("AccentTile") : Brushes.White;
-        dc.DrawEllipse(centerFill, new Pen(_detailsOpen ? accent : Res("Line"), _detailsOpen ? 2 : 1), center, G.CenterRadius, G.CenterRadius);
+        var centerHovered = Hovered(WheelPart.Center);
+        var centerFill = _press is { Part: WheelPart.Center } && Writing ? Res("Press") : _detailsOpen || centerHovered ? Res("AccentTile") : Brushes.White;
+        dc.DrawEllipse(centerFill, new Pen(_detailsOpen || centerHovered ? accent : Res("Line"), _detailsOpen || centerHovered ? 2 : 1), center, G.CenterRadius, G.CenterRadius);
         DrawCenter(dc, dpi);
 
         // Außenring: Farben links, Stärken rechts, X oben
@@ -264,6 +314,7 @@ public sealed class ToolWheel : FrameworkElement
             var at = ColorPoint(i);
             var chosen = Writing && (_setting!.Rgb & 0xFFFFFF) == _colors[i].Rgb;
             if (chosen) dc.DrawEllipse(null, new Pen(accent, 3), at, 20, 20);
+            else if (Hovered(WheelPart.Color, i)) dc.DrawEllipse(null, new Pen(Res("MutedInk"), 2), at, 20, 20);
             var pressed = _press is { Part: WheelPart.Color } p && p.Index == i;
             dc.DrawEllipse(new SolidColorBrush(InkSurface.ToColor(0xFF000000 | _colors[i].Rgb)), new Pen(new SolidColorBrush(Color.FromArgb(70, 0, 0, 0)), 1), at, pressed ? 13 : 15, pressed ? 13 : 15);
         }
@@ -283,6 +334,7 @@ public sealed class ToolWheel : FrameworkElement
                 var tile = new Rect(at.X - Math.Max(label.Width, 14) / 2 - 8, at.Y - 18, Math.Max(label.Width, 14) + 16, 36);
                 if (chosen) dc.DrawRoundedRectangle(Res("AccentTile"), new Pen(accent, 2), tile, 10, 10);
                 else if (_press is { Part: WheelPart.Width } p && p.Index == i) dc.DrawRoundedRectangle(Res("Press"), null, tile, 10, 10);
+                else if (Hovered(WheelPart.Width, i)) dc.DrawRoundedRectangle(Res("AccentTile"), new Pen(Res("Line"), 1), tile, 10, 10);
                 dc.DrawEllipse(chosen ? accent : Res("Ink"), null, dot, size, size);
                 var a = angle;
                 DrawFitted(dc, StepLabel(steps[i]), new Point(at.X, at.Y + 8), 13, 10, chosen ? accent : Res("Ink"), chosen ? FontWeights.SemiBold : FontWeights.Normal, dpi, q => InWidthCell(q, a));
@@ -292,7 +344,8 @@ public sealed class ToolWheel : FrameworkElement
 
         var closeAt = ClosePoint;
         var closePressed = _press is { Part: WheelPart.Close };
-        dc.DrawEllipse(closePressed ? Res("Press") : Res("Frame"), new Pen(Res("MutedInk"), 1.2), closeAt, 20, 20);
+        var closeHovered = Hovered(WheelPart.Close);
+        dc.DrawEllipse(closePressed ? Res("Press") : closeHovered ? Res("AccentTile") : Res("Frame"), new Pen(closeHovered ? accent : Res("MutedInk"), closeHovered ? 2 : 1.2), closeAt, 20, 20);
         DrawIcon(dc, "IconClose", closeAt, 26, Res("Ink"));
     }
 
