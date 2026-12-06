@@ -2,6 +2,17 @@
 
 Jede Version hat einen Abschnitt. Die Pipeline übernimmt ihn als Text des Releases.
 
+## 0.14.0
+
+- Eingefügte Bilder drehen: Im Objektwerkzeug hat ein gewähltes Bild über seiner oberen Kante einen runden Drehgriff. Jeder Winkel ist möglich, der aktuelle Winkel steht beim Drehen daneben
+- Einrasten bei 0°, 90°, 180° und 270° (5° Bereich). Weiterdrehen löst es; so ist auch ein Winkel dicht daneben erreichbar
+- Bilder zuschneiden: „Zuschneiden“ in der Objektleiste zeigt das ganze Bild mit großen Griffen an Ecken und Kanten. „Übernehmen“, „Abbrechen“, „Ganzes Bild“
+- Ausgeblendete Teile bleiben erhalten und lassen sich jederzeit wieder einblenden; die Bilddatei wird nie verändert. Kopien sind unabhängig
+- Handschrift und andere Objekte bleiben beim Drehen und Zuschneiden, wo sie sind. Jeder Dreh- und Zuschneidevorgang ist ein Rückgängig-Schritt
+- Ein gedrehtes Bild darf über den Blattrand ragen; der Rand schneidet es auf dem Blatt und im PDF ab, verschoben oder verkleinert wird nichts
+- PDF-Export zeigt Drehung und Ausschnitt; ausgeblendete Bildteile stehen nicht in der PDF
+- Dateiformat: Notizen mit gedrehten oder zugeschnittenen Bildern haben Dateiversion 4, Sicherungen davon Version 5. Ältere Versionen lehnen sie mit Meldung ab, statt Drehung oder Ausschnitt still zu verlieren. Alle übrigen Notizen bleiben unverändert
+
 ## 0.13.4
 
 - Werkzeugrad mit Hover-Effekt: Was unter der schwebenden Stiftspitze (oder der Maus) liegt, wird hervorgehoben – Werkzeug, Farbe, Stärke, Mitte, Bogen und X. Gesperrte Teile leuchten nicht auf
