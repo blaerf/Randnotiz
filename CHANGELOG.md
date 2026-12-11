@@ -2,6 +2,17 @@
 
 Jede Version hat einen Abschnitt. Die Pipeline übernimmt ihn als Text des Releases.
 
+## 0.18.0
+
+- Verschieben per Ziehen: Eintrag kurz halten (Stift, Finger oder Maus), dann ziehen und loslassen. Ohne Halten tippt und rollt alles wie bisher
+- Übersicht: Notizen auf einen Ordner in der Leiste, einen Unterordner-Knopf oder auf „Alle Notizen“ (ohne Ordner) ziehen. Im Auswahlmodus kommen alle gewählten Notizen mit
+- Ordner auf einen anderen Ordner ziehen (wird Unterordner, Inhalt kommt mit) oder auf „Alle Notizen“ (oberste Ebene). Nicht in sich selbst oder einen Unterordner
+- Seiten in der Seitenleiste an eine neue Stelle ziehen; die Seite wird angezeigt, Rückgängig stellt sie zurück
+- Reihenfolge beim gemeinsamen PDF-Export ebenfalls per Ziehen
+- Ein grüner Rahmen zeigt den Zielordner, eine grüne Linie die Einfügestelle; am Listenrand rollt die Liste mit. Loslassen ohne Ziel ändert nichts
+- Entfallen: „In Ordner verschieben“ und „Verschieben“ mit dem Ordnerdialog, die Knöpfe Anfang/Hoch/Runter/Ende in der Seitenleiste und im Reihenfolge-Dialog. Duplizieren und Papierkorb bleiben Knöpfe
+- Dateiformat unverändert
+
 ## 0.17.0
 
 - Formerkennung: Form zeichnen und den Stift am Ende kurz ruhig halten, dann wird daraus eine saubere Form. Wer gleich abhebt, behält den Strich, wie er ist
