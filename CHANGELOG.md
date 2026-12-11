@@ -2,6 +2,17 @@
 
 Jede Version hat einen Abschnitt. Die Pipeline übernimmt ihn als Text des Releases.
 
+## 0.16.0
+
+- Digitales Lineal: halbdurchsichtig über der Seite, ein- und ausblenden über „…“ (Ansicht) › Lineal, im Whiteboard Mode über die Mitte des Werkzeugrads (Schalter im Feld daneben)
+- Verschieben am mittleren Griff, stufenlos drehen an den Griffen nahe den Enden; Winkelanzeige; rastet alle 15° ein, Weiterdrehen löst, jeder Winkel erreichbar
+- Auf dem Lineal oder dicht an einer Kante aufsetzen: gerade Linie genau entlang der Kante, so lang wie gezogen, mit Stift, Bleistift, Füller oder Textmarker und allen ihren Einstellungen
+- Skala in Millimetern und Zentimetern der Seite; sie wächst mit dem Zoom. 5 cm an der Skala sind im PDF 50 mm
+- Griffe schreiben nicht; langes Halten auf einem Griff öffnet im Whiteboard Mode kein Rad. Radierer, Stiftende und Lasso arbeiten wie bisher
+- Das Lineal ist nur ein Hilfsmittel: nicht gespeichert, nicht in Vorschau, Sicherung oder PDF. Die Linien sind normale Striche (rückgängig, radieren, Lasso)
+- Werkzeugrad: Die Mitte öffnet ihr Feld jetzt auch bei Radierer und Auswählen (dann nur mit dem Linealschalter)
+- Dateiformat unverändert
+
 ## 0.15.0
 
 Behebungen und Wünsche aus der Gesamtprüfung von 0.14.0 auf dem Surface:

@@ -123,6 +123,9 @@
         </Border>
       </ScrollViewer>
 
+      <!-- Lineal (ab 0.16.0): Hilfsmittel über dem Blatt, nimmt nur an seinen Griffen Eingaben an; unter dem Werkzeugrad -->
+      <local:RulerOverlay x:Name="Ruler" />
+
       <!-- Werkzeugrad im Whiteboard Mode (ab 0.13.0); geschlossen geht jede Berührung durch zur Notiz -->
       <local:WhiteboardOverlay x:Name="Whiteboard" Visibility="Collapsed" />
 
@@ -214,6 +217,14 @@
             <Button Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconMinus}" Content="Verkleinern" Click="OnZoomOut" />
             <Button Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconNote}" Content="Ganze Seite" Click="OnFitPage" />
             <Button Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconMove}" Content="Seitenbreite" Click="OnFitWidth" />
+            <Border Height="1" Background="{StaticResource Line}" Margin="0,4" />
+            <!-- ab 0.16.0: ein Tipp blendet das Lineal ein oder aus und schließt das Menü wie jeder Eintrag hier -->
+            <Button x:Name="RulerMenuButton" Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconRuler}" Click="OnRulerMenu" ToolTip="Lineal über dem Blatt ein- oder ausblenden. Es erscheint nicht im PDF." AutomationProperties.Name="Lineal">
+              <DockPanel LastChildFill="False" MinWidth="200">
+                <TextBlock DockPanel.Dock="Left" Text="Lineal" VerticalAlignment="Center" />
+                <CheckBox x:Name="RulerMenuSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}" IsHitTestVisible="False" Focusable="False" MinHeight="0" Margin="16,-12,0,-12" />
+              </DockPanel>
+            </Button>
           </StackPanel>
         </Border>
       </Popup>

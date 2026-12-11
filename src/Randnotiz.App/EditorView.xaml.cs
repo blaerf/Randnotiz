@@ -106,6 +106,7 @@ public partial class EditorView : UserControl
         };
         Surface.ViewportElement = Scroller;
         WireToolWheel();
+        WireRuler();
 
         TitleBox.Text = note.Title;
         CreateSwatches();
@@ -673,6 +674,9 @@ public partial class EditorView : UserControl
         Whiteboard.OpacitySlider.ValueChanged += (_, e) => ChangeSetting(t => t with { Opacity = (int)Math.Round(e.NewValue) });
         Whiteboard.PressureSwitch.Checked += (_, _) => ChangeSetting(t => t with { Pressure = true });
         Whiteboard.PressureSwitch.Unchecked += (_, _) => ChangeSetting(t => t with { Pressure = false });
+        // Linealschalter: ändert weder Werkzeug noch Einstellungen; Rad und Feld bleiben offen wie bei den übrigen Reglern im Feld.
+        Whiteboard.RulerSwitch.Checked += (_, _) => { if (!_showingTool) ShowRuler(true); };
+        Whiteboard.RulerSwitch.Unchecked += (_, _) => { if (!_showingTool) ShowRuler(false); };
 
         // Neben dem Blatt öffnet ein langer Druck das Rad ebenfalls; schreiben kann man dort ohnehin nicht.
         _deskHold.Held += OpenWheel;
@@ -683,8 +687,9 @@ public partial class EditorView : UserControl
         Desk.PreviewMouseRightButtonUp += OnDeskRightClick;
     }
 
-    /// <summary>Kontakte auf dem Blatt wertet die Schreibfläche selbst aus, solche auf dem offenen Rad dessen Ebene.</summary>
-    private bool OnDesk(object source) => source is DependencyObject d && !Surface.IsAncestorOf(d) && d != Surface && !Whiteboard.IsAncestorOf(d) && d != Whiteboard;
+    /// <summary>Kontakte auf dem Blatt wertet die Schreibfläche selbst aus, solche auf dem offenen Rad dessen Ebene,
+    /// solche auf einem Griff des Lineals das Lineal (ein ruhig gehaltener Griff öffnet also kein Rad).</summary>
+    private bool OnDesk(object source) => source is DependencyObject d && !Surface.IsAncestorOf(d) && d != Surface && !Whiteboard.IsAncestorOf(d) && d != Whiteboard && d != Ruler;
 
     private void OnDeskStylusDown(object s, StylusDownEventArgs e)
     {
@@ -737,12 +742,18 @@ public partial class EditorView : UserControl
         if (Whiteboard is null || !Whiteboard.IsOpen) return;
         var kind = CheckedWritingTool();
         var setting = kind is { } k ? _tools[k] : null;
-        if (setting is null) Whiteboard.ShowDetails(false);
         Whiteboard.Wheel.Show(CurrentWheelTool(), kind, setting, Whiteboard.DetailsOpen);
-        if (setting is null) return;
         _showingTool = true;
         try
         {
+            Whiteboard.RulerSwitch.IsChecked = Ruler.IsShown;
+            // Radierer und Auswählen haben keine Einstellungen; ihr Feld zeigt nur den Linealschalter.
+            Whiteboard.ToolRows.Visibility = setting is null ? Visibility.Collapsed : Visibility.Visible;
+            if (setting is null)
+            {
+                Whiteboard.DetailsTitle.Text = (EraserTool.IsChecked == true ? "Radierer" : "Auswählen") + ": keine Einstellungen";
+                return;
+            }
             Whiteboard.DetailsTitle.Text = ToolName(kind!.Value) + ": Deckkraft und Druck";
             Whiteboard.OpacitySlider.Value = setting.Opacity;
             Whiteboard.OpacityText.Text = setting.Opacity + " %";
@@ -766,6 +777,40 @@ public partial class EditorView : UserControl
             _ => PenTool,
         };
         button.IsChecked = true;
+    }
+
+    // --- Lineal (ab 0.16.0) ---
+    // Ein Hilfsmittel der Ansicht, kein Notizinhalt: Ein- und Ausblenden ändert keine Datei. Es gilt für die geöffnete Notiz,
+    // auf allen Seiten und in beiden Ansichten, und wird nicht gemerkt (nach dem Schließen der Notiz ist es aus).
+
+    public bool IsRulerShown => Ruler.IsShown;
+
+    private void WireRuler()
+    {
+        Ruler.Attach(Surface);
+        Ruler.Changed += () => Surface.Ruler = Ruler.View;
+        Ruler.GripPressed += () =>
+        {
+            CloseMenus();
+            Surface.FinishInput();
+        };
+    }
+
+    /// <summary>Blendet das Lineal ein oder aus. Werkzeug und Einstellungen bleiben, wie sie sind.</summary>
+    public void ShowRuler(bool show)
+    {
+        if (_closed) return;
+        if (show) Ruler.Show();
+        else Ruler.Hide();
+        Surface.Ruler = Ruler.View;
+        RulerMenuSwitch.IsChecked = show;
+        ShowWheel();
+    }
+
+    private void OnRulerMenu(object s, RoutedEventArgs e)
+    {
+        CloseMenus();
+        ShowRuler(!Ruler.IsShown);
     }
 
     // --- Handschrift auswählen, kopieren, einfügen ---

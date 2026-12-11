@@ -138,12 +138,14 @@ public static class ImageCropping
 /// Einrasten: Liegt der Griffwinkel höchstens SnapRange von einer Raststellung entfernt, steht das Bild genau dort.
 /// Wer weiterdreht, löst es; dieselbe Raststellung greift danach erst wieder, wenn der Griff einmal mehr als RearmRange
 /// davon entfernt war. So lassen sich auch Winkel dicht neben einer Raststellung einstellen (etwa 2° oder 88°):
-/// über die Raststellung hinaus drehen und zurück.</summary>
+/// über die Raststellung hinaus drehen und zurück.
+/// Ab 0.16.0 auch für das Lineal mit anderem Raster (15°) und engeren Grenzen (<see cref="RulerGeometry"/>).</summary>
 public sealed class RotationDrag
 {
     public const double SnapRange = 5;
     public const double RearmRange = 10;
 
+    private readonly double _step, _snapRange, _rearmRange;
     private readonly double _startRotation;
     private double _lastPointer;
     private double _turned;
@@ -151,8 +153,10 @@ public sealed class RotationDrag
 
     /// <param name="rotation">Drehung des Bildes beim Aufsetzen.</param>
     /// <param name="pointerAngle">Winkel des Stifts um die Bildmitte beim Aufsetzen (ObjectGeometry.PointerAngle).</param>
-    public RotationDrag(double rotation, double pointerAngle)
+    /// <param name="step">Abstand der Raststellungen in Grad (Bilder 90°, Lineal 15°).</param>
+    public RotationDrag(double rotation, double pointerAngle, double step = 90, double snapRange = SnapRange, double rearmRange = RearmRange)
     {
+        (_step, _snapRange, _rearmRange) = (step, snapRange, rearmRange);
         _startRotation = ObjectGeometry.NormalizeAngle(rotation);
         _lastPointer = pointerAngle;
         Angle = _startRotation;
@@ -160,7 +164,7 @@ public sealed class RotationDrag
         var nearest = NearestStop(_startRotation);
         var distance = Math.Abs(Difference(_startRotation, nearest));
         IsSnapped = distance <= 1e-9;
-        if (!IsSnapped && distance <= SnapRange) _disarmed = nearest;
+        if (!IsSnapped && distance <= _snapRange) _disarmed = nearest;
     }
 
     /// <summary>Angezeigte Drehung, 0 bis unter 360.</summary>
@@ -176,9 +180,9 @@ public sealed class RotationDrag
         _lastPointer = pointerAngle;
         var free = ObjectGeometry.NormalizeAngle(_startRotation + _turned);
 
-        if (_disarmed is { } disarmed && Math.Abs(Difference(free, disarmed)) > RearmRange) _disarmed = null;
+        if (_disarmed is { } disarmed && Math.Abs(Difference(free, disarmed)) > _rearmRange) _disarmed = null;
         var stop = NearestStop(free);
-        var near = Math.Abs(Difference(free, stop)) <= SnapRange;
+        var near = Math.Abs(Difference(free, stop)) <= _snapRange;
         if (near && stop != _disarmed)
         {
             Angle = stop;
@@ -192,7 +196,7 @@ public sealed class RotationDrag
         return Angle;
     }
 
-    private static double NearestStop(double angle) => ObjectGeometry.NormalizeAngle(Math.Round(angle / 90) * 90);
+    private double NearestStop(double angle) => ObjectGeometry.NormalizeAngle(Math.Round(angle / _step) * _step);
 
     /// <summary>a − b auf −180 bis 180 Grad.</summary>
     private static double Difference(double a, double b)

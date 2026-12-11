@@ -417,8 +417,13 @@ internal static class WhiteboardUiTests
         var allTools = WheelTools(tools);
         pen.Tap(wheel, ToolWheel.ColorPoint(RedIndex));
         pen.Tap(wheel, ToolWheel.WidthPoint(0));
+        Check(editor.IsWheelOpen && !Overlay(editor).DetailsOpen && WheelTools(tools) == allTools, "Radierer: Farben und Stärken gesperrt");
+        // Ab 0.16.0 öffnet die Mitte auch beim Radierer das Feld, dann nur mit dem Linealschalter.
         pen.Tap(wheel, ToolWheel.CenterPoint);
-        Check(editor.IsWheelOpen && !Overlay(editor).DetailsOpen && WheelTools(tools) == allTools, "Radierer: Farben, Stärken und Mitte gesperrt");
+        Check(editor.IsWheelOpen && Overlay(editor).DetailsOpen && !Overlay(editor).ToolRows.IsVisible && Overlay(editor).RulerSwitch.IsVisible
+            && Overlay(editor).DetailsTitle.Text == "Radierer: keine Einstellungen" && WheelTools(tools) == allTools, "Radierer: Mitte öffnet nur den Linealschalter, keine Werkzeugwerte");
+        pen.Tap(wheel, ToolWheel.CenterPoint);
+        Check(editor.IsWheelOpen && !Overlay(editor).DetailsOpen, "Radierer: Mitte erneut klappt das Feld zu");
         await Settle();
         Shot(win, "wb-5-radierer");
         TapOutside(pen, editor, new Point(60, 60));
@@ -791,7 +796,7 @@ internal static class WhiteboardUiTests
         var overlay = Overlay(editor);
         await WaitFor(() => overlay.ActualWidth > 0 && Math.Abs(overlay.ActualWidth - ((FrameworkElement)win.Content).ActualWidth) < 1);
         await Settle();
-        Check(editor.IsWhiteboard && win.WindowStyle == WindowStyle.None && win.WindowState == WindowState.Maximized, "Whiteboard Mode: Fenster randlos über den ganzen Bildschirm");
+        Check(editor.IsWhiteboard && win.WindowStyle == WindowStyle.None && win.WindowState == WindowState.Maximized, $"Whiteboard Mode: Fenster randlos über den ganzen Bildschirm (Modus {editor.IsWhiteboard}, {win.WindowStyle}, {win.WindowState})");
     }
 
     /// <summary>Keine dauerhafte Leiste: Notiz füllt das Fenster, die Radebene ist leer und nimmt keine Berührung an.</summary>

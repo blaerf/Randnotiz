@@ -69,7 +69,8 @@ public sealed class ToolWheel : FrameworkElement
         InvalidateVisual();
     }
 
-    /// <summary>Zeigt das aktive Werkzeug. Für Radierer und Auswählen ist <paramref name="setting"/> null: Farben, Stärken und Mitte sind dann gesperrt.</summary>
+    /// <summary>Zeigt das aktive Werkzeug. Für Radierer und Auswählen ist <paramref name="setting"/> null: Farben, Stärken und Bogen sind dann gesperrt;
+    /// die Mitte öffnet dann ein Feld nur mit dem Linealschalter (ab 0.16.0).</summary>
     public void Show(WheelTool tool, InkKind? kind, ToolSetting? setting, bool detailsOpen)
     {
         (_tool, _kind, _setting, _detailsOpen) = (tool, kind, setting, detailsOpen);
@@ -114,14 +115,15 @@ public sealed class ToolWheel : FrameworkElement
     protected override void OnStylusOutOfRange(StylusEventArgs e) { base.OnStylusOutOfRange(e); ClearHover(); }
     protected override void OnMouseLeave(MouseEventArgs e) { base.OnMouseLeave(e); if (e.StylusDevice is null) ClearHover(); }
 
-    /// <summary>Nur bedienbare Ziele leuchten auf: bei Radierer und Auswählen also weder Farben noch Stärken, Bogen oder Mitte.</summary>
+    /// <summary>Nur bedienbare Ziele leuchten auf: bei Radierer und Auswählen also weder Farben noch Stärken oder Bogen.
+    /// Die Mitte ist ab 0.16.0 immer bedienbar: Ihr Feld enthält auch den Schalter für das Lineal.</summary>
     private void SetHover(Point p)
     {
         var hit = HitAt(p);
         var usable = hit.Part switch
         {
-            WheelPart.Tool or WheelPart.Close => true,
-            WheelPart.Center or WheelPart.Arc or WheelPart.Width => Writing,
+            WheelPart.Tool or WheelPart.Close or WheelPart.Center => true,
+            WheelPart.Arc or WheelPart.Width => Writing,
             WheelPart.Color => Writing && hit.Index < _colors.Count,
             _ => false,
         };
@@ -238,7 +240,7 @@ public sealed class ToolWheel : FrameworkElement
         {
             case WheelPart.Tool: ToolChosen?.Invoke((WheelTool)hit.Index); break;
             case WheelPart.Close: CloseTapped?.Invoke(); break;
-            case WheelPart.Center when Writing: CenterTapped?.Invoke(); break;
+            case WheelPart.Center: CenterTapped?.Invoke(); break;
             case WheelPart.Color when Writing && hit.Index < _colors.Count: ColorChosen?.Invoke(_colors[hit.Index].Rgb); break;
             case WheelPart.Width when Writing: WidthChosen?.Invoke(G.WidthSteps(_kind!.Value)[hit.Index]); break;
         }
@@ -302,7 +304,7 @@ public sealed class ToolWheel : FrameworkElement
 
         // Mitte: Werkzeug und Werte
         var centerHovered = Hovered(WheelPart.Center);
-        var centerFill = _press is { Part: WheelPart.Center } && Writing ? Res("Press") : _detailsOpen || centerHovered ? Res("AccentTile") : Brushes.White;
+        var centerFill = _press is { Part: WheelPart.Center } ? Res("Press") : _detailsOpen || centerHovered ? Res("AccentTile") : Brushes.White;
         dc.DrawEllipse(centerFill, new Pen(_detailsOpen || centerHovered ? accent : Res("Line"), _detailsOpen || centerHovered ? 2 : 1), center, G.CenterRadius, G.CenterRadius);
         DrawCenter(dc, dpi);
 

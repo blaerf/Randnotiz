@@ -32,8 +32,12 @@ public sealed class InkSurface : Border
         public volatile bool Held;
         public volatile int Kind; // InkKind; volatile geht nur mit int
         public volatile bool UsePressure = true;
+        /// <summary>Eingeblendetes Lineal (ab 0.16.0) oder null. Unveränderlich; die Oberfläche ersetzt es nur als Ganzes.</summary>
+        public volatile RulerView? Ruler;
         private volatile int[] _touchTablets = [];
         private bool _active; // nur im Stift-Thread
+        /// <summary>Kante, an der der laufende Strich entlangläuft; null: frei. Nur im Stift-Thread.</summary>
+        private RulerGuide? _guide;
 
         public void RefreshTablets() => _touchTablets =
             [.. Tablet.TabletDevices.Cast<TabletDevice>().Where(t => t.Type == TabletDeviceType.Touch).Select(t => t.Id)];
@@ -42,6 +46,9 @@ public sealed class InkSurface : Border
         {
             Held = false;
             _active = !Suspended && !_touchTablets.Contains(raw.TabletDeviceId);
+            // Dieselbe Entscheidung trifft die Schreibfläche mit demselben ersten Punkt (InkSurface.Begin).
+            var first = raw.GetStylusPoints();
+            _guide = _active && first.Count > 0 ? Ruler?.GuideAt(first[0].X, first[0].Y) : null;
             if (_active) WithToolPressure(raw, base.OnStylusDown);
         }
 
@@ -51,17 +58,29 @@ public sealed class InkSurface : Border
         {
             if (_active) WithToolPressure(raw, base.OnStylusUp);
             _active = false;
+            _guide = null;
         }
 
-        /// <summary>Die Anwendung bekommt danach wieder die echten Punkte; umgerechnet wird dort nur einmal.</summary>
+        /// <summary>Druck auf das Werkzeug umrechnen und am Lineal auf die Kante legen, nur für die eigene Anzeige.
+        /// Die Anwendung bekommt danach wieder die echten Punkte; umgerechnet wird dort nur einmal.</summary>
         private void WithToolPressure(RawStylusInput raw, Action<RawStylusInput> draw)
         {
             var kind = (InkKind)Kind;
-            if (kind == InkKind.Pen || !UsePressure) { draw(raw); return; }
+            var mapPressure = kind != InkKind.Pen && UsePressure;
+            if (!mapPressure && _guide is null) { draw(raw); return; }
             var original = raw.GetStylusPoints();
             var mapped = original.Clone();
             for (var i = 0; i < mapped.Count; i++)
-                mapped[i] = mapped[i] with { PressureFactor = InkTools.EffectivePressure(kind, mapped[i].PressureFactor) };
+            {
+                var point = mapped[i];
+                if (mapPressure) point = point with { PressureFactor = InkTools.EffectivePressure(kind, point.PressureFactor) };
+                if (_guide is { } guide)
+                {
+                    var (x, y) = guide.Project(point.X, point.Y);
+                    point = point with { X = x, Y = y };
+                }
+                mapped[i] = point;
+            }
             raw.SetStylusPoints(mapped);
             draw(raw);
             raw.SetStylusPoints(original);
@@ -97,6 +116,10 @@ public sealed class InkSurface : Border
     private readonly HoldWatcher _hold = new();
     /// <summary>Auswahl beim Aufsetzen; ein langer Druck stellt sie wieder her.</summary>
     private Guid[] _selectionAtDown = [];
+    /// <summary>Eingeblendetes Lineal in der aktuellen Ansicht (ab 0.16.0), oder null.</summary>
+    private RulerView? _ruler;
+    /// <summary>Kante, an der der laufende Strich entlangläuft; null: frei geschrieben.</summary>
+    private RulerGuide? _guide;
 
     public event Action? GestureStarted, GestureEnded;
 
@@ -183,6 +206,21 @@ public sealed class InkSurface : Border
             };
         }
     }
+
+    /// <summary>Eingeblendetes Lineal (ab 0.16.0). Beginnt ein Strich auf dem Lineal oder dicht an einer Kante, liegt jeder seiner Punkte
+    /// auf dieser Kante. Null: kein Lineal, alles wie bisher. Ein laufender Strich behält seine Kante.</summary>
+    public RulerView? Ruler
+    {
+        get => _ruler;
+        set
+        {
+            _ruler = value;
+            _pen.Ruler = value;
+        }
+    }
+
+    /// <summary>Kante des laufenden Strichs, oder null (auch für den Selbsttest).</summary>
+    public RulerGuide? CurrentGuide => _guide;
 
     public InkKind Kind => _kind;
     public uint Argb => _argb;
@@ -347,6 +385,8 @@ public sealed class InkSurface : Border
         GestureStarted?.Invoke();
         _gesture = tool;
         _lastPan = viewport;
+        // Nur Schreibwerkzeuge folgen dem Lineal; Radierer, Stiftende, Lasso, Objekte und Blatt bewegen nie.
+        _guide = tool == InkTool.Pen && points.Select(p => (InkPoint?)p).FirstOrDefault() is { } first ? _ruler?.GuideAt(first.X, first.Y) : null;
         if (tool == InkTool.Eraser) Editor.BeginErase(_page);
         if (tool == InkTool.Objects)
         {
@@ -403,10 +443,19 @@ public sealed class InkSurface : Border
         foreach (var point in points)
         {
             var p = point with { Pressure = _usePressure ? InkTools.EffectivePressure(_kind, point.Pressure) : NormalPressure };
+            if (_gesture == InkTool.Pen) p = OnGuide(p);
             if (_gesture == InkTool.Eraser) Editor!.Erase(_points.Count > 0 ? _points[^1] : p, p, EraserRadius);
             _points.Add(p);
             if (_gesture == InkTool.Pen && _mouseStroke is not null) _mouseStroke.StylusPoints.Add(new StylusPoint(p.X, p.Y, p.Pressure));
         }
+    }
+
+    /// <summary>Am Lineal: der Fußpunkt auf der Kante, mit unverändertem Druck. Frei: der Punkt selbst.</summary>
+    private InkPoint OnGuide(InkPoint point)
+    {
+        if (_guide is not { } guide) return point;
+        var (x, y) = guide.Project(point.X, point.Y);
+        return point with { X = (float)x, Y = (float)y };
     }
 
     public void FinishInput()
@@ -414,6 +463,7 @@ public sealed class InkSurface : Border
         _hold.Stop();
         if (_gesture is not { } gesture) return;
         _gesture = null;
+        _guide = null;
         if (_mouseStroke is not null) _presenter.Strokes.Remove(_mouseStroke);
         _mouseStroke = null;
         if (gesture == InkTool.Pen && _points.Count > 0) Editor!.AddStroke(_page!, InkStroke.Create(_argb, _strokeWidth, _points, _kind));
@@ -430,6 +480,7 @@ public sealed class InkSurface : Border
     {
         if (_gesture is not { } gesture) return;
         _gesture = null;
+        _guide = null;
         if (_mouseStroke is not null) _presenter.Strokes.Remove(_mouseStroke);
         _mouseStroke = null;
         _points.Clear();
@@ -545,7 +596,8 @@ public sealed class InkSurface : Border
         Begin(_tool, [FromMouse(p)], e.GetPosition(ViewportElement));
         if (_tool == InkTool.Pen && _gesture == InkTool.Pen)
         {
-            _mouseStroke = new Stroke(new StylusPointCollection([new StylusPoint(p.X, p.Y, 0.5f)]), Attributes(_kind, _argb, _strokeWidth));
+            var start = OnGuide(FromMouse(p));
+            _mouseStroke = new Stroke(new StylusPointCollection([new StylusPoint(start.X, start.Y, 0.5f)]), Attributes(_kind, _argb, _strokeWidth));
             _presenter.Strokes.Add(_mouseStroke);
         }
         e.Handled = true;

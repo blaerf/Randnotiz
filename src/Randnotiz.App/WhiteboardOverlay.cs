@@ -23,12 +23,16 @@ public sealed class WhiteboardOverlay : Canvas
     private bool _outsidePress;
 
     public ToolWheel Wheel { get; } = new();
-    /// <summary>Feld für Deckkraft und Stiftdruck; öffnet sich mit einem Tipp auf die Mitte des Rads.</summary>
+    /// <summary>Feld für Deckkraft, Stiftdruck und (ab 0.16.0) Lineal; öffnet sich mit einem Tipp auf die Mitte des Rads.</summary>
     public Border Details { get; }
     public TextBlock DetailsTitle { get; } = new() { FontSize = 19, FontWeight = FontWeights.SemiBold };
     public Slider OpacitySlider { get; } = new() { Minimum = 10, Maximum = 100, TickFrequency = 5, IsSnapToTickEnabled = true, SmallChange = 5, LargeChange = 10 };
     public TextBlock OpacityText { get; } = new() { Width = 70, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center, FontSize = 17 };
     public CheckBox PressureSwitch { get; } = new();
+    /// <summary>Lineal ein/aus (ab 0.16.0). Ändert kein Werkzeug und keine Werkzeugeinstellung; das Rad bleibt offen.</summary>
+    public CheckBox RulerSwitch { get; } = new();
+    /// <summary>Deckkraft und Stiftdruck; bei Radierer und Auswählen ausgeblendet, dann zeigt das Feld nur den Linealschalter.</summary>
+    public FrameworkElement ToolRows { get; }
 
     public bool IsOpen { get; private set; }
     public bool DetailsOpen => Details.Visibility == Visibility.Visible;
@@ -50,7 +54,9 @@ public sealed class WhiteboardOverlay : Canvas
 
         AutomationProperties.SetName(OpacitySlider, "Deckkraft in Prozent");
         AutomationProperties.SetName(PressureSwitch, "Stiftdruck");
+        AutomationProperties.SetName(RulerSwitch, "Lineal");
         PressureSwitch.Style = (Style)Application.Current.FindResource("Switch");
+        RulerSwitch.Style = (Style)Application.Current.FindResource("Switch");
         var opacityRow = new DockPanel();
         DockPanel.SetDock(OpacityText, Dock.Right);
         opacityRow.Children.Add(OpacityText);
@@ -67,6 +73,28 @@ public sealed class WhiteboardOverlay : Canvas
                 new TextBlock { Text = "Linienstärke an den Druck anpassen", Style = (Style)Application.Current.FindResource("SmallText"), FontSize = 15, TextWrapping = TextWrapping.Wrap },
             },
         });
+        var rulerRow = new DockPanel { Margin = new Thickness(0, 0, 0, 0) };
+        DockPanel.SetDock(RulerSwitch, Dock.Right);
+        rulerRow.Children.Add(RulerSwitch);
+        rulerRow.Children.Add(new StackPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new TextBlock { Text = "Lineal", FontWeight = FontWeights.SemiBold },
+                new TextBlock { Text = "Gerade Linien an der Kante; Hilfsmittel, nicht im PDF", Style = (Style)Application.Current.FindResource("SmallText"), FontSize = 15, TextWrapping = TextWrapping.Wrap },
+            },
+        });
+        ToolRows = new StackPanel
+        {
+            Children =
+            {
+                new TextBlock { Text = "Deckkraft", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 0) },
+                opacityRow,
+                new Border { Height = 1, Background = (Brush)Application.Current.FindResource("Line"), Margin = new Thickness(0, 8, 0, 4) },
+                pressureRow,
+            },
+        };
         Details = new Border
         {
             Style = (Style)Application.Current.FindResource("PopupCard"),
@@ -79,14 +107,13 @@ public sealed class WhiteboardOverlay : Canvas
                 Children =
                 {
                     DetailsTitle,
-                    new TextBlock { Text = "Deckkraft", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 0) },
-                    opacityRow,
+                    ToolRows,
                     new Border { Height = 1, Background = (Brush)Application.Current.FindResource("Line"), Margin = new Thickness(0, 8, 0, 4) },
-                    pressureRow,
+                    rulerRow,
                 },
             },
         };
-        AutomationProperties.SetName(Details, "Deckkraft und Stiftdruck");
+        AutomationProperties.SetName(Details, "Deckkraft, Stiftdruck und Lineal");
         Children.Add(Details);
 
         // Rotes „!“ oben rechts, solange nicht gespeichert werden kann (die Statuszeile ist ausgeblendet). Nimmt keine Berührung an.
