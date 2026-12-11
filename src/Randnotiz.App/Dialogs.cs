@@ -123,13 +123,12 @@ public sealed class MessageDialog : LibraryDialog<string>
     }
 }
 
-/// <summary>Eingabe eines Namens mit Stift, Handschrift oder Bildschirmtastatur. apply übernimmt den Namen;
+/// <summary>Eingabe eines Namens mit Tastatur, Handschrift oder der Bildschirmtastatur von Windows (siehe <see cref="TouchKeyboard"/>). apply übernimmt den Namen;
 /// lehnt es ihn ab, bleibt der Dialog mit der Meldung offen.</summary>
 public sealed class NameDialog : LibraryDialog<string>
 {
     private readonly TextBox _name;
     private readonly TextBlock _problem;
-    private readonly ScreenKeyboard _keyboard;
     private readonly Action<string> _apply;
 
     public NameDialog(string title, string name, int maxLength, string confirmLabel, Action<string> apply) : base(title, 780)
@@ -140,14 +139,10 @@ public sealed class NameDialog : LibraryDialog<string>
         _name.KeyDown += (_, e) => { if (e.Key == Key.Enter) Confirm(); };
         _problem = new TextBlock { Foreground = (Brush)Application.Current.FindResource("Problem"), FontSize = 18, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 6, 4, 6) };
         _name.TextChanged += (_, _) => _problem.Text = "";
-        _keyboard = new ScreenKeyboard { Target = _name, Visibility = Visibility.Collapsed };
         RegisterPart("NameBox", _name);
         RegisterPart("Problem", _problem);
-        RegisterPart("Keyboard", _keyboard);
         AddContent(_name);
         AddContent(_problem);
-        AddContent(_keyboard);
-        AddButton("KeyboardButton", "Tastatur", ToggleKeyboard);
         AddButton("CancelButton", "Abbrechen", Cancel);
         AddButton("ConfirmButton", confirmLabel, Confirm, isPrimary: true);
     }
@@ -156,12 +151,6 @@ public sealed class NameDialog : LibraryDialog<string>
     {
         _name.Focus();
         _name.SelectAll();
-    }
-
-    private void ToggleKeyboard()
-    {
-        _keyboard.Visibility = _keyboard.IsVisible ? Visibility.Collapsed : Visibility.Visible;
-        _name.Focus();
     }
 
     private void Confirm()

@@ -156,15 +156,14 @@ public static unsafe class PdfExporter
         using var decoded = SKBitmap.Decode(file) ?? throw new RandnotizException("Die Grafik kann nicht gelesen werden.");
         using var part = BackgroundRenderer.Part(decoded, crop ?? ObjectCrop.Full);
         var src = part ?? decoded;
-        // Transparenz auf Weiß legen, wie in der Anzeige.
-        using var flat = new SKBitmap(new SKImageInfo(src.Width, src.Height, SKColorType.Bgra8888, SKAlphaType.Premul));
-        using (var canvas = new SKCanvas(flat))
-        {
-            canvas.Clear(SKColors.White);
-            canvas.DrawBitmap(src, 0, 0, SKSamplingOptions.Default);
-        }
-        const int bgrx = 3;
-        var bmp = Pdfium.FPDFBitmap_CreateEx(flat.Width, flat.Height, bgrx, (byte*)flat.GetPixels(), flat.RowBytes);
+        // Durchsichtigkeit bleibt erhalten wie in der Anzeige (ab 0.15.0); Pdfium legt dafür eine Maske an.
+        // Pdfium erwartet nicht vormultiplizierte Farben.
+        using var plain = new SKBitmap(new SKImageInfo(src.Width, src.Height, SKColorType.Bgra8888, SKAlphaType.Unpremul));
+        using (var pixels = src.PeekPixels())
+            if (pixels is null || !pixels.ReadPixels(plain.Info, plain.GetPixels(), plain.RowBytes))
+                throw new RandnotizException("Die Grafik kann nicht gelesen werden.");
+        const int bgra = 4;
+        var bmp = Pdfium.FPDFBitmap_CreateEx(plain.Width, plain.Height, bgra, (byte*)plain.GetPixels(), plain.RowBytes);
         Check(bmp);
         try { Check(Pdfium.FPDFImageObj_SetBitmap(&page, 1, img, bmp)); }
         finally { Pdfium.FPDFBitmap_Destroy(bmp); }

@@ -34,7 +34,7 @@ internal static class FolderTests
         var folders = new Func<FolderStore>(() => new FolderStore(new NoteStore(root)));
         Check(Titles(win).SequenceEqual(["Skript"]), "vorhandene Notiz steht unter Alle Notizen");
 
-        // Anlegen, mit der Bildschirmtastatur geschrieben
+        // Anlegen; ein Tipp ins Namensfeld ruft die Bildschirmtastatur von Windows
         pen.Tap(Find<Button>(browse, "NewFolderButton"));
         await Settle();
         pen.Tap(Dialog<Button>(win, "ConfirmButton"));
@@ -106,10 +106,13 @@ internal static class FolderTests
         await Settle();
         Check(Titles(win).Count == 0, "Studium selbst enthält keine Notiz");
         box.Text = "";
-        pen.Tap(Find<Button>(library, "KeyboardButton"));
+        var requests = TouchKeyboard.Requests;
+        pen.Tap(box);
         await Settle();
-        foreach (var letter in "ana") TapKey(pen, Find<ScreenKeyboard>(library, "Keyboard"), letter);
-        Check(box.Text == "ana" && Titles(win).SequenceEqual(["Analysis"]), "Suche aus Studium findet Notiz im Unterordner, mit Bildschirmtastatur");
+        Check(box.IsKeyboardFocused && TouchKeyboard.Requests == requests + 1, "Tipp ins Suchfeld ruft die Bildschirmtastatur von Windows");
+        Check(ObjectTests.Descendants<Button>(library).All(b => b.Name != "KeyboardButton"), "kein eigener Tastaturknopf mehr");
+        box.Text = "ana";
+        Check(Titles(win).SequenceEqual(["Analysis"]), "Suche aus Studium findet Notiz im Unterordner");
         box.Text = "übung";
         Check(Titles(win).SequenceEqual(["Übung neu"]), "Suche findet neuen Titel in anderem Ordner");
         box.Text = "n";
@@ -121,8 +124,7 @@ internal static class FolderTests
         Find<RadioButton>(Browse(win), "RecentItem").IsChecked = true;
         box.Text = "übung";
         Check(Titles(win).Count == 1, "Suche aus Zuletzt verwendet geht ebenfalls über alles");
-        pen.Tap(Find<Button>(library, "KeyboardButton"));
-        await Settle();
+        await Settle(); // bis die Trefferkarte gezeichnet ist
 
         // Treffer öffnen, Titel im Editor ändern, zurück in die Suche
         pen.Tap(ByName(win, "Übung neu"));
@@ -207,11 +209,9 @@ internal static class FolderTests
         await Settle();
         _ = Browse(win).Actions.CreateFolderAsync(null);
         await Settle();
-        Dialog<Button>(win, "KeyboardButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        await Settle();
         var confirm = Dialog<Button>(win, "ConfirmButton");
         var bottom = confirm.TransformToAncestor((System.Windows.Media.Visual)win.Content).Transform(new Point(0, confirm.ActualHeight)).Y;
-        Check(bottom <= ((FrameworkElement)win.Content).ActualHeight, "Dialog mit Tastatur passt in ein kleines Fenster");
+        Check(bottom <= ((FrameworkElement)win.Content).ActualHeight, "Namensdialog passt in ein kleines Fenster");
         Shot(win, "8f-schmal");
         win.Close();
     }
@@ -250,32 +250,20 @@ internal static class FolderTests
         await Settle();
     }
 
-    /// <summary>Ersetzt den markierten Namen. Großbuchstaben über die Taste „Groß“.</summary>
+    /// <summary>Tippt ins Namensfeld (das ruft die Bildschirmtastatur von Windows) und ersetzt den Namen.
+    /// Die Tasten selbst gehören zu Windows; der Test setzt den Text deshalb direkt.</summary>
     private static async Task Type(MainWindow win, FakePen pen, string text, bool first = false)
     {
-        var keyboard = Dialog<ScreenKeyboard>(win, "Keyboard");
-        if (!keyboard.IsVisible) pen.Tap(Dialog<Button>(win, "KeyboardButton"));
-        await Settle();
         var box = Dialog<TextBox>(win, "NameBox");
-        box.SelectAll();
-        foreach (var character in text)
-        {
-            if (char.IsUpper(character)) pen.Tap(Key(keyboard, "Großbuchstabe"));
-            if (character == ' ') pen.Tap(Key(keyboard, "Leerzeichen"));
-            else TapKey(pen, keyboard, char.ToLower(character));
-        }
-        Check(box.Text == text, $"„{text}“ mit der Bildschirmtastatur geschrieben");
-        if (!first) return;
-        pen.Tap(Key(keyboard, "Zeichen löschen"));
-        Check(box.Text == text[..^1], "Zeichen löschen");
-        TapKey(pen, keyboard, text[^1]);
-        pen.Tap(Key(keyboard, "Nach links"));
-        Check(box.CaretIndex == text.Length - 1 && Key(keyboard, "q").ActualHeight >= 48, "Eingabemarke bewegen, Tasten groß genug");
+        var requests = TouchKeyboard.Requests;
+        pen.Tap(box);
+        await Settle();
+        if (first) Check(box.IsKeyboardFocused && TouchKeyboard.Requests == requests + 1 && Dialog<Button>(win, "ConfirmButton") is not null,
+            "Tipp ins Namensfeld ruft die Bildschirmtastatur von Windows");
+        box.Text = text;
+        box.CaretIndex = text.Length;
+        Check(box.Text == text, $"„{text}“ eingegeben");
     }
-
-    private static void TapKey(FakePen pen, ScreenKeyboard keyboard, char character) => pen.Tap(Key(keyboard, character.ToString()));
-
-    private static Button Key(ScreenKeyboard keyboard, string name) => ObjectTests.Descendants<Button>(keyboard).First(b => AutomationProperties.GetName(b) == name);
 
     private static async Task Confirm(MainWindow win, FakePen pen)
     {

@@ -234,7 +234,7 @@ internal static class LassoUiTests
         await Settle();
         Shot(win, "lasso-8-pdf-seite");
 
-        // Größere Auswahl kopieren und auf der kleinen Seite einfügen: nichts eingefügt, Hinweis
+        // Größere Auswahl kopieren und auf der kleinen Seite einfügen: verkleinert eingefügt, Hinweis (ab 0.15.0)
         editor.ShowPage(0);
         await Settle();
         Lasso(pen, surface, Rect(60, 100, 740, 760));
@@ -245,10 +245,15 @@ internal static class LassoUiTests
         var small = Page(editor);
         Check(small.Background is { Kind: BackgroundKind.Pdf } && small.Width < 450, $"kleine PDF-Seite ({small.Width:0} × {small.Height:0})");
         pen.Tap(paste);
-        Check(small.Strokes.IsEmpty && Find<TextBlock>(editor, "SelectionHint").Text.Contains("größer als diese Seite"),
-            "zu große Kopie wird nicht eingefügt, nichts abgeschnitten, Hinweis erscheint");
+        var shrunk = InkSelection.Bounds(small.Strokes);
+        Check(small.Strokes.Length >= 6 && shrunk is { } k && k.X >= -0.01 && k.Y >= -0.01 && k.Right <= small.Width + 0.01 && k.Bottom <= small.Height + 0.01
+              && surface.SelectedStrokes.Count == small.Strokes.Length && Find<TextBlock>(editor, "SelectionHint").Text.Contains("verkleinert eingefügt"),
+            "zu große Kopie wird verkleinert ganz auf der Seite eingefügt und gewählt, Hinweis erscheint");
         await Settle();
         Shot(win, "lasso-9-zu-gross");
+        editor.Undo();
+        await Settle();
+        Check(small.Strokes.IsEmpty, "Rückgängig entfernt die verkleinerte Kopie");
         // Die vier Striche passen dagegen auf die kleine Seite, ganz auf dem Blatt
         editor.ShowPage(0);
         await Settle();

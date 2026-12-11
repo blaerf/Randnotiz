@@ -173,6 +173,16 @@ internal static class WhiteboardUiTests
                 Shot(win, $"wb-1-rad-seite-{i + 1}");
                 await ScreenPhoto($"wb-1-rad-seite-{i + 1}");
             }
+            if (i == 5)
+            {
+                // Esc schließt das Rad, auch wenn nach dem Stift kein Element den Tastaturfokus hat (Prüfschritt R16, 0.15.0).
+                var target = Keyboard.FocusedElement as UIElement ?? win;
+                target.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(win)!, 0, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+                await Settle();
+                Check(!editor.IsWheelOpen && editor.IsWhiteboard && page.Strokes == strokes, $"Esc schließt das Rad (Fokus: {target.GetType().Name}), Whiteboard Mode bleibt");
+                await LongPress(pen, surface, at);
+                Check(editor.IsWheelOpen, "Rad lässt sich nach Esc wieder öffnen");
+            }
             pen.Tap(Overlay(editor).Wheel, ToolWheel.ClosePoint);
             await Settle();
             Check(!editor.IsWhiteboard && editor.PageIndex == i && surface.Page == page && page.Strokes == strokes && Find<Border>(editor, "Header").IsVisible

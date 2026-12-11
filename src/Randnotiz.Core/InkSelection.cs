@@ -2,17 +2,43 @@ using System.Collections.Immutable;
 
 namespace Randnotiz.Core;
 
-/// <summary>Lasso-Auswahl von Handschrift (ab 0.9.0). Ausgewählt wird nur, was ganz im Lasso liegt;
+/// <summary>Lasso-Auswahl von Handschrift (ab 0.9.0). Ausgewählt wird, was im Lasso liegt (Spielraum siehe Enclosed);
 /// Bilder, PDF-Objekte und Papier gehören nie dazu, weil hier nur Striche hineinkommen.</summary>
 public static class InkSelection
 {
-    /// <summary>Striche, deren Strichmitte ganz im Lasso liegt: jeder einzelne Punkt.
-    /// Der Rand eines breiten Strichs darf über die Lasso-Linie ragen (Entscheidung des Nutzers, 04.12.).
-    /// Das Lasso gilt als geschlossen; weniger als drei Punkte umschließen nichts.</summary>
+    /// <summary>Striche, die das Lasso umschließt. Gezählt wird die Strichmitte, mit Spielraum: Ein Punkt darf bis zu
+    /// einer Strichbreite außerhalb der Lasso-Linie liegen (für alle Werkzeuge, Entscheidung des Nutzers 11.12., ersetzt
+    /// „Strichlinie innen“ vom 04.12.). Mindestens ein Punkt muss wirklich innen liegen, sonst würde ein Lasso
+    /// neben einem breiten Strich diesen wählen. Das Lasso gilt als geschlossen; weniger als drei Punkte umschließen nichts.</summary>
     public static IReadOnlyList<InkStroke> Enclosed(IEnumerable<InkStroke> strokes, IReadOnlyList<(double X, double Y)> lasso)
     {
         if (lasso.Count < 3) return [];
-        return [.. strokes.Where(s => !s.Points.IsDefaultOrEmpty && s.Points.All(p => IsInside(lasso, p.X, p.Y)))];
+        return [.. strokes.Where(s => !s.Points.IsDefaultOrEmpty && IsEnclosed(s, lasso))];
+    }
+
+    private static bool IsEnclosed(InkStroke stroke, IReadOnlyList<(double X, double Y)> lasso)
+    {
+        var anyInside = false;
+        foreach (var p in stroke.Points)
+        {
+            if (IsInside(lasso, p.X, p.Y)) anyInside = true;
+            else if (DistanceToOutline(lasso, p.X, p.Y) > stroke.Width) return false;
+        }
+        return anyInside;
+    }
+
+    /// <summary>Kürzester Abstand des Punkts zur Lasso-Linie (einschließlich der Schlusskante).</summary>
+    public static double DistanceToOutline(IReadOnlyList<(double X, double Y)> polygon, double x, double y)
+    {
+        var best = double.MaxValue;
+        for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
+        {
+            var ((ax, ay), (bx, by)) = (polygon[j], polygon[i]);
+            double dx = bx - ax, dy = by - ay, length = dx * dx + dy * dy;
+            var t = length == 0 ? 0 : Math.Clamp(((x - ax) * dx + (y - ay) * dy) / length, 0, 1);
+            best = Math.Min(best, Math.Sqrt(Math.Pow(x - (ax + t * dx), 2) + Math.Pow(y - (ay + t * dy), 2)));
+        }
+        return best;
     }
 
     /// <summary>Liegt der Punkt im Vieleck? Strahl nach rechts, Schnittpunkte zählen (gerade-ungerade).
@@ -68,18 +94,35 @@ public sealed class InkClipboard
     public void Copy(IEnumerable<InkStroke> strokes) => _strokes = [.. strokes];
 
     /// <summary>Neue, unabhängige Striche (neue Ids) mit der Mitte möglichst bei centerX, centerY, ganz auf der Seite.
-    /// Jeder Aufruf erzeugt eigene Striche, so lässt sich mehrfach einfügen.
-    /// null: nichts kopiert, oder die Kopie ist größer als die Seite (dann wird nichts eingefügt, nichts abgeschnitten).</summary>
+    /// Jeder Aufruf erzeugt eigene Striche, so lässt sich mehrfach einfügen. Ist die Kopie größer als die Seite, wird sie
+    /// samt Strichbreiten so weit verkleinert, dass sie ganz draufpasst (Entscheidung des Nutzers 11.12., vorher: nicht einfügen).
+    /// null: nichts kopiert.</summary>
     public ImmutableArray<InkStroke>? PlaceOn(NotePage page, double centerX, double centerY)
     {
-        if (InkSelection.Bounds(_strokes) is not { } bounds || bounds.Width > page.Width || bounds.Height > page.Height) return null;
+        if (InkSelection.Bounds(_strokes) is not { } original) return null;
+        var strokes = _strokes;
+        if (!FitsOn(page))
+        {
+            // Etwas Luft, damit Rundungen die verkleinerte Kopie nicht wieder über den Rand schieben.
+            var factor = Math.Min(page.Width / original.Width, page.Height / original.Height) * 0.999;
+            strokes = [.. strokes.Select(s => Scaled(s, original.X, original.Y, factor))];
+        }
+        if (InkSelection.Bounds(strokes) is not { } bounds || bounds.Width > page.Width || bounds.Height > page.Height) return null;
         var x = Math.Clamp(centerX - bounds.Width / 2, 0, page.Width - bounds.Width);
         var y = Math.Clamp(centerY - bounds.Height / 2, 0, page.Height - bounds.Height);
         double dx = x - bounds.X, dy = y - bounds.Y;
-        return [.. _strokes.Select(s => InkSelection.Moved(s, dx, dy) with { Id = Guid.NewGuid() })];
+        return [.. strokes.Select(s => InkSelection.Moved(s, dx, dy) with { Id = Guid.NewGuid() })];
     }
 
-    /// <summary>Passt die Kopie überhaupt auf diese Seite?</summary>
+    /// <summary>Strich um den Punkt (originX, originY) verkleinert; die Breite schrumpft mit, Druckwerte bleiben.</summary>
+    private static InkStroke Scaled(InkStroke stroke, double originX, double originY, double factor)
+        => stroke with
+        {
+            Width = (float)(stroke.Width * factor),
+            Points = [.. stroke.Points.Select(p => p with { X = (float)(originX + (p.X - originX) * factor), Y = (float)(originY + (p.Y - originY) * factor) })],
+        };
+
+    /// <summary>Passt die Kopie ohne Verkleinern auf diese Seite?</summary>
     public bool FitsOn(NotePage page)
         => InkSelection.Bounds(_strokes) is { } bounds && bounds.Width <= page.Width && bounds.Height <= page.Height;
 }

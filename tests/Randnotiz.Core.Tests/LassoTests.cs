@@ -57,12 +57,19 @@ public class LassoTests
     }
 
     [Fact]
-    public void Only_the_stroke_centre_line_counts_a_wide_highlighter_edge_may_stick_out()
+    public void Centre_line_may_lie_up_to_one_stroke_width_outside_the_lasso()
     {
+        // Textmarker 40 breit: Die Mittellinie darf bis 40 außerhalb liegen (Entscheidung 11.12., alle Werkzeuge)
         var marker = Stroke(InkKind.Highlighter, 100, 100, 300, 100, 40, Yellow40);
-        // Lasso knapp um die Mittellinie (± 10 inkl. Wellen ± 6), der Textmarker ist 40 breit
         Assert.Single(InkSelection.Enclosed([marker], Box(95, 90, 305, 110)));
-        Assert.Empty(InkSelection.Enclosed([marker], Box(105, 90, 305, 110)));  // erster Punkt außen
+        Assert.Single(InkSelection.Enclosed([marker], Box(135, 90, 265, 110)));  // Enden ragen 35 hinaus
+        Assert.Empty(InkSelection.Enclosed([marker], Box(145, 90, 305, 110)));   // erster Punkt 45 außen
+        // Gleiches für einen dünnen Stift: Spielraum nur seine Breite
+        var pen = Stroke(InkKind.Pen, 100, 100, 300, 100, 2, 0xFF000000);
+        Assert.Single(InkSelection.Enclosed([pen], Box(99, 80, 301, 120)));
+        Assert.Empty(InkSelection.Enclosed([pen], Box(105, 80, 305, 120)));
+        // Lasso nur neben dem Strich, ohne ihn zu umschließen: nichts gewählt
+        Assert.Empty(InkSelection.Enclosed([marker], Box(100, 120, 300, 160)));
     }
 
     [Fact]
@@ -201,7 +208,7 @@ public class LassoTests
     }
 
     [Fact]
-    public void Paste_stays_on_the_page_and_refuses_a_copy_larger_than_the_page()
+    public void Paste_stays_on_the_page_and_shrinks_a_copy_larger_than_the_page()
     {
         var a4 = new NotePage();
         var clipboard = new InkClipboard();
@@ -215,7 +222,13 @@ public class LassoTests
 
         var small = new NotePage { Width = 400, Height = 300 }; // wie eine kleine importierte Bildseite
         Assert.False(clipboard.FitsOn(small));
-        Assert.Null(clipboard.PlaceOn(small, 200, 150));
+        // Zu groß: verkleinert eingefügt, Strichbreite schrumpft mit, ganz auf der Seite (Entscheidung 11.12.)
+        var shrunk = clipboard.PlaceOn(small, 200, 150)!.Value.Single();
+        var s = InkSelection.Bounds([shrunk])!.Value;
+        Assert.True(s.X >= 0 && s.Y >= 0 && s.Right <= small.Width && s.Bottom <= small.Height);
+        Assert.InRange(s.Width, small.Width * 0.99, small.Width);
+        Assert.InRange(shrunk.Width / wide.Width, s.Width / InkSelection.Bounds([wide])!.Value.Width * 0.99, s.Width / InkSelection.Bounds([wide])!.Value.Width * 1.01);
+        Assert.Equal(wide.Points.Select(p => p.Pressure), shrunk.Points.Select(p => p.Pressure));
         Assert.True(clipboard.FitsOn(a4));
     }
 

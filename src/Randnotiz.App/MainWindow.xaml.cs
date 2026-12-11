@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
 using Randnotiz.Core;
@@ -37,6 +38,7 @@ public partial class MainWindow : Window
     public MainWindow(NoteStore store)
     {
         KeyboardFocusFrame.Enable();
+        TouchKeyboard.Register();
         InitializeComponent();
         _store = store;
         _tools = new ToolSettings(Path.Combine(store.Root, "werkzeuge.json"));
@@ -62,6 +64,14 @@ public partial class MainWindow : Window
     {
         base.OnSourceInitialized(e);
         TitleBar.SetColors(this, (SolidColorBrush)FindResource("Frame"), (SolidColorBrush)FindResource("Ink"));
+    }
+
+    /// <summary>Ohne Tastaturfokus (Whiteboard Mode) landen Tasten nur beim Fenster; die offene Notiz bekommt sie trotzdem.</summary>
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+        if (Editor is { } editor && !editor.IsKeyboardFocusWithin && (Keyboard.FocusedElement is null || Keyboard.FocusedElement == this))
+            editor.HandleKey(e);
     }
 
     protected override void OnContentRendered(EventArgs e)

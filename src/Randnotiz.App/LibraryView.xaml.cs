@@ -82,6 +82,9 @@ public partial class LibraryView : UserControl
     public event Action<NoteSummary>? NoteMenuRequested;
     public event Action<IReadOnlyList<NoteSummary>>? ExportRequested;
 
+    /// <summary>Die ausgewählten Notizen sollen in den Papierkorb (ab 0.15.0).</summary>
+    public event Action<IReadOnlyList<NoteSummary>>? TrashRequested;
+
     public int CardColumns
     {
         get => (int)GetValue(CardColumnsProperty);
@@ -107,7 +110,6 @@ public partial class LibraryView : UserControl
         InitializeComponent();
         _store = store;
         _folders = folders;
-        Keyboard.Target = SearchBox;
         ApplyViewChoice();
         ShowEntries();
     }
@@ -166,6 +168,7 @@ public partial class LibraryView : UserControl
         var visible = VisibleSelectable;
         var hiddenCount = _selected.Count - visible.Count(e => e.IsSelected);
         ExportSelectionButton.IsEnabled = _selected.Count > 0;
+        TrashSelectionButton.IsEnabled = _selected.Count > 0;
         ExportSelectionButton.Content = _selected.Count switch { 0 => "Als PDF exportieren", 1 => "1 Notiz als PDF", _ => $"{_selected.Count} Notizen als PDF" };
         SelectAllButton.IsEnabled = visible.Count > 0;
         SelectAllButton.Content = AllVisibleSelected(visible) ? "Alle hier abwählen" : "Alle hier auswählen";
@@ -203,6 +206,12 @@ public partial class LibraryView : UserControl
     {
         var notes = _entries.ToDictionary(entry => entry.Note.Id, entry => entry.Note);
         ExportRequested?.Invoke([.. _selected.Select(id => notes[id])]);
+    }
+
+    private void OnTrashSelection(object s, RoutedEventArgs e)
+    {
+        var notes = _entries.ToDictionary(entry => entry.Note.Id, entry => entry.Note);
+        TrashRequested?.Invoke([.. _selected.Select(id => notes[id])]);
     }
 
     private bool IsInScope(NoteSummary note)
@@ -297,12 +306,6 @@ public partial class LibraryView : UserControl
     private void OnHideNotice(object s, RoutedEventArgs e) => HideNotice();
 
     private void OnClearSearch(object s, RoutedEventArgs e) => ClearSearch();
-
-    private void OnKeyboard(object s, RoutedEventArgs e)
-    {
-        KeyboardArea.Visibility = KeyboardArea.IsVisible ? Visibility.Collapsed : Visibility.Visible;
-        SearchBox.Focus();
-    }
 
     private void OnFolderMenu(object s, RoutedEventArgs e)
     {

@@ -85,8 +85,9 @@ internal sealed class ObjectLayer : Canvas
         var picture = new Image { Stretch = Stretch.Fill };
         RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
         var inner = new Canvas { Children = { picture } };
-        // Bis das Bild gezeichnet ist, steht hier eine weiße Fläche. Was außerhalb des Ausschnitts liegt, schneidet der Rahmen ab.
-        var frame = new Border { Background = Brushes.White, Child = inner, ClipToBounds = true };
+        // Kein eigener Hintergrund: Durchsichtige Bilder zeigen das Blatt darunter (ab 0.15.0).
+        // Was außerhalb des Ausschnitts liegt, schneidet der Rahmen ab.
+        var frame = new Border { Background = Brushes.Transparent, Child = inner, ClipToBounds = true };
         var view = new ObjectView { Frame = frame, Inner = inner, Picture = picture, DrawnCrop = pageObject.Visible };
         _views[pageObject.Id] = view;
         Children.Add(frame);

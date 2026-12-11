@@ -797,24 +797,21 @@ public partial class EditorView : UserControl
     private void OnPasteInk(object s, RoutedEventArgs e) => PasteInk();
 
     /// <summary>Setzt die Kopie in die Mitte des sichtbaren Blattbereichs, ganz auf der Seite, und wählt sie aus.
-    /// Ist sie größer als die Seite, wird nichts eingefügt (Entscheidung „Am Rand anhalten“).</summary>
+    /// Ist sie größer als die Seite, wird sie passend verkleinert und ein Hinweis erscheint (ab 0.15.0).</summary>
     public void PasteInk()
     {
         FinishInput();
         var page = Note.Pages[_page];
         var area = VisibleArea(smallest: 1) ?? new ObjectBounds(0, 0, page.Width, page.Height);
-        if (_clipboard.PlaceOn(page, area.X + area.Width / 2, area.Y + area.Height / 2) is not { } copy)
-        {
-            if (_clipboard.IsEmpty) return;
-            Surface.ClearSelection();
-            _selectionMessage = "Die Kopie ist größer als diese Seite und wurde nicht eingefügt.";
-            ShowSelectionHint();
-            return;
-        }
+        var shrinks = !_clipboard.IsEmpty && !_clipboard.FitsOn(page);
+        if (_clipboard.PlaceOn(page, area.X + area.Width / 2, area.Y + area.Height / 2) is not { } copy) return;
         _editor.AddStrokes(page, copy);
         SelectTool.IsChecked = true;
         Surface.SelectStrokes(copy.Select(c => c.Id));
         UndoButton.IsEnabled = _editor.CanUndo;
+        if (!shrinks) return;
+        _selectionMessage = "Die Kopie war größer als diese Seite und wurde verkleinert eingefügt.";
+        ShowSelectionHint();
     }
 
     private void ShowObjectHint()
@@ -880,6 +877,13 @@ public partial class EditorView : UserControl
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e);
+        HandleKey(e);
+    }
+
+    /// <summary>Tasten der Notizansicht. Das Hauptfenster reicht sie auch weiter, wenn kein Element den Tastaturfokus hat
+    /// (etwa im Whiteboard Mode, der den Fokus abgibt); sonst käme Esc hier nie an.</summary>
+    public void HandleKey(KeyEventArgs e)
+    {
         if (e.Key == Key.Escape)
         {
             Surface.CancelCrop();
@@ -975,7 +979,7 @@ public partial class EditorView : UserControl
             SpacingDown.IsEnabled = paper.SpacingMm > PaperPattern.MinSpacingMm;
             SpacingUp.IsEnabled = paper.SpacingMm < PaperPattern.MaxSpacingMm;
             PaperHint.Text = imported
-                ? "Importierte PDF- und Bildseiten haben kein Papiermuster. Es läge ganz unter der importierten Seite."
+                ? "Importierte PDF- und Bildseiten haben kein Papiermuster."
                 : "Neue leere Seiten übernehmen Muster und Abstand dieser Seite.";
         }
         finally { _showingPaper = false; }

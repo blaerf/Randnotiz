@@ -455,7 +455,7 @@ public class ImageEditTests
     };
 
     [Fact]
-    public void Rotated_transparent_image_keeps_its_white_area_like_before()
+    public void Rotated_transparent_image_shows_the_paper_below_on_page_and_in_export()
     {
         using var t = new TempStore();
         var note = new Note { Title = "t", Pages = { NotePage.Blank(new PaperPattern(PaperKind.Lined, LineSpacingMm: 7)) } };
@@ -481,5 +481,22 @@ public class ImageEditTests
             for (var x = 0; x < 400; x++)
                 if (!Near(At(expected, (x + .5) / 400, (y + .5) / shown.Height), At(shown, (x + .5) / 400, (y + .5) / shown.Height))) different++;
         Assert.True(different < 400 * shown.Height * 0.02, $"{different} abweichende Pixel");
+        // Ab 0.15.0 liegen durchsichtige Bilder nicht mehr auf Weiß: Im durchsichtigen Teil des gedrehten Bilds
+        // (außerhalb des grünen Quadrats) sieht man die Linien des Papiers, auf dem Blatt wie im Export.
+        Assert.True(PaperLinePixels(expected, note.Pages[0]) > 0, "Vorschau: keine Linien unter dem durchsichtigen Bild");
+        Assert.True(PaperLinePixels(shown, note.Pages[0]) > 0, "Export: keine Linien unter dem durchsichtigen Bild");
+    }
+
+    /// <summary>Nicht weiße, nicht grüne Bildpunkte im Streifen x 160..175, y 335..365: innerhalb des gedrehten Bilds, außerhalb des Grüns.</summary>
+    private static int PaperLinePixels(RenderedPage picture, NotePage page)
+    {
+        var count = 0;
+        for (var y = 335.0; y <= 365; y += 0.5)
+            for (var x = 160.0; x <= 175; x += 0.5)
+            {
+                var (r, g, b) = At(picture, x / page.Width, y / page.Height);
+                if (b < 248 && b >= r && !(g > r + 40)) count++; // bläulich graue Linie, kein Weiß, kein Grün
+            }
+        return count;
     }
 }

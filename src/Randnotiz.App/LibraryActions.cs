@@ -62,6 +62,25 @@ public sealed class LibraryActions(NoteStore notes, FolderStore folders, Trash t
         if (done) Notice?.Invoke($"„{note.Title}“ liegt jetzt im Papierkorb. Dort lässt sie sich wiederherstellen.");
     }
 
+    /// <summary>Mehrere ausgewählte Notizen auf einmal in den Papierkorb (ab 0.15.0), wie einzeln ohne Rückfrage:
+    /// Alles lässt sich von dort zurückholen. Scheitert eine, bleiben die übrigen davor im Papierkorb, der Rest unberührt.</summary>
+    public async Task TrashNotesAsync(IReadOnlyList<NoteSummary> chosen)
+    {
+        if (chosen.Count == 0) return;
+        await stopPreviews();
+        var done = 0;
+        await ApplyAsync(() =>
+        {
+            foreach (var note in chosen)
+            {
+                trash.TrashNote(note.Id, folders);
+                done++;
+            }
+        });
+        if (done == 1) Notice?.Invoke($"„{chosen[0].Title}“ liegt jetzt im Papierkorb. Dort lässt sie sich wiederherstellen.");
+        else if (done > 1) Notice?.Invoke($"{done} Notizen liegen jetzt im Papierkorb. Dort lassen sie sich wiederherstellen.");
+    }
+
     private Task RenameFolderAsync(NoteFolder folder)
         => ShowAsync(new NameDialog("Ordner umbenennen", folder.Name, FolderStore.MaxNameLength, "Umbenennen", name => folders.Rename(folder.Id, name)));
 

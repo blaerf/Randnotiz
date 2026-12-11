@@ -36,7 +36,6 @@
   <Geometry x:Key="IconCrop">M7,2 V17 H22 M2,7 H17 V22</Geometry>
   <Geometry x:Key="IconRotate">M19.5,12 A7.5,7.5 0 1 1 16.8,6.2 M18,2.5 V7 H13.5</Geometry>
   <Geometry x:Key="IconDelete">M4,7 H20 M9,7 V4 H15 V7 M6,7 L7,21 H17 L18,7 M10,11 V17 M14,11 V17</Geometry>
-  <Geometry x:Key="IconKeyboard">M2,6 H22 V18 H2 Z M6,10 H6.1 M10,10 H10.1 M14,10 H14.1 M18,10 H18.1 M7,14.5 H17</Geometry>
   <Geometry x:Key="IconClose">M6,6 L18,18 M18,6 L6,18</Geometry>
   <Geometry x:Key="IconLeft">M20,12 H4 M11,5 L4,12 L11,19</Geometry>
   <Geometry x:Key="IconUp">M12,20 V4 M5,11 L12,4 L19,11</Geometry>

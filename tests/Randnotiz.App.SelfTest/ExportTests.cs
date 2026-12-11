@@ -274,7 +274,7 @@ internal static class ExportTests
             pen.Tap(Find<Button>(win.Library!, "SelectAllButton"));
             await Settle();
             Shot(win, "10i-schmal");
-            foreach (var name in new[] { "ExportSelectionButton", "SelectAllButton", "StopSelectingButton" })
+            foreach (var name in new[] { "ExportSelectionButton", "TrashSelectionButton", "SelectAllButton", "StopSelectingButton" })
                 Check(FitsInto(win, Find<Button>(win.Library!, name)), name + " ist im schmalen Fenster ganz zu sehen");
             await StartAndTap(win, pen, "Together");
             await WaitFor(() => Browse(win).Dialogs.Open is OrderDialog);

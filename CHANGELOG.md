@@ -2,6 +2,19 @@
 
 Jede Version hat einen Abschnitt. Die Pipeline übernimmt ihn als Text des Releases.
 
+## 0.15.0
+
+Behebungen und Wünsche aus der Gesamtprüfung von 0.14.0 auf dem Surface:
+
+- Esc schließt das Werkzeugrad im Whiteboard Mode wieder (der Tastendruck kam dort nicht an)
+- Bildschirmtastatur: Ein Tipp mit Finger oder Stift in ein Textfeld (Suche, Namen, Titel) öffnet die Tastatur von Windows. Die eigene Tastatur der App und ihre Knöpfe sind entfallen; dadurch erscheinen nie mehr zwei Tastaturen
+- Durchsichtige Bilder sind jetzt durchsichtig statt auf Weiß gelegt: Papiermuster und alles darunter scheint durch, auf dem Blatt, in den Vorschaubildern und im PDF
+- Lasso: Ein Strich zählt auch dann als umschlossen, wenn er bis zu seiner eigenen Breite über die Lasso-Linie ragt, für alle vier Werkzeuge
+- Einfügen: Ist die Kopie größer als die Seite, wird sie passend verkleinert eingefügt statt abgelehnt
+- Übersicht: Im Auswahlmodus gibt es „In den Papierkorb“ für alle ausgewählten Notizen auf einmal
+- Papier auf importierten Seiten: Hinweis gekürzt
+- Dateiformat unverändert
+
 ## 0.14.0
 
 - Eingefügte Bilder drehen: Im Objektwerkzeug hat ein gewähltes Bild über seiner oberen Kante einen runden Drehgriff. Jeder Winkel ist möglich, der aktuelle Winkel steht beim Drehen daneben

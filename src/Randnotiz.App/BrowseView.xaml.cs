@@ -38,6 +38,7 @@ public partial class BrowseView : UserControl
         Library.FolderOpened += OpenFolder;
         Library.FolderMenuRequested += async id => await Actions.FolderMenuAsync(id);
         Library.NoteMenuRequested += async note => await Actions.NoteMenuAsync(note);
+        Library.TrashRequested += async notes => await Actions.TrashNotesAsync(notes);
         ShowFolderTree();
         _settings.BackRequested += ShowNotes;
         _settings.BackupRequested += () => BackupRequested?.Invoke();

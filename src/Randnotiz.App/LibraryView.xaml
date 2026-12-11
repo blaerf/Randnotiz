@@ -89,7 +89,6 @@
       <Border Grid.Column="1" Style="{StaticResource Card}" MinHeight="56" Margin="16,0,0,0">
         <DockPanel>
           <Path DockPanel.Dock="Left" Style="{StaticResource Icon}" Data="{StaticResource IconSearch}" Margin="16,0,10,0" />
-          <Button x:Name="KeyboardButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconKeyboard}" Margin="0" Click="OnKeyboard" ToolTip="Bildschirmtastatur" AutomationProperties.Name="Bildschirmtastatur" />
           <Button x:Name="ClearSearchButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconClose}" Margin="0" Visibility="Collapsed" Click="OnClearSearch" AutomationProperties.Name="Suche löschen" />
           <Grid>
             <TextBlock x:Name="SearchHint" Text="Alle Notizen durchsuchen" Foreground="{StaticResource MutedInk}" FontSize="18" VerticalAlignment="Center" Margin="4,0" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" />
@@ -109,11 +108,12 @@
         <WrapPanel x:Name="NormalBar">
           <Button x:Name="NewButton" Style="{StaticResource Primary}" Tag="{StaticResource IconPlus}" Content="Neue Notiz" Padding="22,6" Click="OnNew" />
           <Button x:Name="ImportButton" Tag="{StaticResource IconImport}" Content="Importieren" Padding="22,6" ToolTip="PDF oder Grafik importieren" Click="OnImport" />
-          <Button x:Name="SelectButton" Tag="{StaticResource IconCheck}" Content="Auswählen" Padding="22,6" ToolTip="Notizen auswählen und als PDF exportieren" Click="OnStartSelecting" />
+          <Button x:Name="SelectButton" Tag="{StaticResource IconCheck}" Content="Auswählen" Padding="22,6" ToolTip="Notizen auswählen, als PDF exportieren oder in den Papierkorb legen" Click="OnStartSelecting" />
           <Button x:Name="FolderMenuButton" Tag="{StaticResource IconFolder}" Content="Ordner …" Padding="22,6" Visibility="Collapsed" Click="OnFolderMenu" ToolTip="Ordner umbenennen, verschieben, löschen" />
         </WrapPanel>
         <WrapPanel x:Name="SelectBar" Visibility="Collapsed">
           <Button x:Name="ExportSelectionButton" Style="{StaticResource Primary}" Tag="{StaticResource IconExport}" Padding="22,6" Click="OnExportSelection" />
+          <Button x:Name="TrashSelectionButton" Tag="{StaticResource IconDelete}" Content="In den Papierkorb" Padding="22,6" Click="OnTrashSelection" ToolTip="Ausgewählte Notizen in den Papierkorb legen" />
           <Button x:Name="SelectAllButton" MinWidth="190" Click="OnSelectAll" />
           <Button x:Name="StopSelectingButton" Content="Auswahl beenden" Click="OnStopSelecting" />
           <TextBlock x:Name="HiddenSelection" Style="{StaticResource SmallText}" VerticalAlignment="Center" Margin="10,0" />
@@ -126,9 +126,6 @@
         <Button DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconClose}" Margin="0" Click="OnHideNotice" AutomationProperties.Name="Hinweis schließen" />
         <TextBlock x:Name="NoticeText" FontSize="18" TextWrapping="Wrap" VerticalAlignment="Center" />
       </DockPanel>
-    </Border>
-    <Border x:Name="KeyboardArea" DockPanel.Dock="Bottom" Visibility="Collapsed" Margin="0,6,12,8" MaxWidth="900">
-      <local:ScreenKeyboard x:Name="Keyboard" />
     </Border>
     <ScrollViewer VerticalScrollBarVisibility="Auto" PanningMode="VerticalOnly" Focusable="False">
       <StackPanel Margin="0,0,12,24">

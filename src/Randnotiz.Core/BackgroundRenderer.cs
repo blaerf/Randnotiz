@@ -82,7 +82,8 @@ public sealed class BackgroundRenderer(NoteStore store) : IDisposable
         using var dst = new SKBitmap(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Premul));
         using (var canvas = new SKCanvas(dst))
         {
-            canvas.Clear(SKColors.White);
+            // Durchsichtige Stellen bleiben durchsichtig (ab 0.15.0); darunter liegt das Blatt mit seinem Muster.
+            canvas.Clear(SKColors.Transparent);
             canvas.DrawImage(image, new SKRect(0, 0, w, h), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
         }
         return new(w, h, dst.Bytes);

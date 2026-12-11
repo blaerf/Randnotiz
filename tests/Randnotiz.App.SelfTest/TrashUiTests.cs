@@ -38,6 +38,31 @@ internal static class TrashUiTests
         await SpecialCases(win, root, mixed.Id, original, backupBefore);
         win.Close();
         await BackupWithTrash(dir, root, mixed.Id);
+        await TrashSelection(Path.Combine(dir, "papierkorb-auswahl"));
+    }
+
+    /// <summary>Ab 0.15.0: Im Auswahlmodus der Übersicht lassen sich mehrere Notizen auf einmal in den Papierkorb legen (Prüfschritt U10).</summary>
+    private static async Task TrashSelection(string root)
+    {
+        var store = new NoteStore(root);
+        foreach (var title in new[] { "Eins", "Zwei", "Drei" }) store.Save(new Note { Title = title, Pages = { new NotePage() } });
+        var win = await Open(root);
+        using var pen = new FakePen(win, onlyWhileSending: true);
+        var library = win.Library!;
+        pen.Tap(Find<Button>(library, "SelectButton"));
+        await Settle();
+        var trash = Find<Button>(library, "TrashSelectionButton");
+        Check(trash.IsVisible && !trash.IsEnabled && (string)trash.Content == "In den Papierkorb", "Auswahlmodus: „In den Papierkorb“ da, ohne Auswahl gesperrt");
+        pen.Tap(Find<Button>(library, "SelectAllButton"));
+        await Settle();
+        Check(trash.IsEnabled, "mit Auswahl freigegeben");
+        Shot(win, "papierkorb-auswahl-1");
+        pen.Tap(trash);
+        await WaitFor(() => Titles(win).Count == 0);
+        Check(Find<TextBlock>(library, "NoticeText").Text.StartsWith("3 Notizen liegen jetzt im Papierkorb"), "Hinweis nennt die Anzahl");
+        Check(Find<TextBlock>(win.Browse, "TrashCount").Text == "3" && new Trash(new NoteStore(root)).List().Count == 3, "alle drei im Papierkorb");
+        Shot(win, "papierkorb-auswahl-2");
+        win.Close();
     }
 
     /// <summary>Seiten im Editor löschen: offener Strich kommt mit, Rückgängig trifft nur noch erlaubte Seiten, Kopie unabhängig.</summary>

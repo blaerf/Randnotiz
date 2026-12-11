@@ -41,7 +41,7 @@ public static class PageThumbnail
 
     private static void DrawImage(SKCanvas canvas, RenderedPage picture, SKRect target)
     {
-        using var bitmap = new SKBitmap(new SKImageInfo(picture.Width, picture.Height, SKColorType.Bgra8888, SKAlphaType.Opaque));
+        using var bitmap = new SKBitmap(new SKImageInfo(picture.Width, picture.Height, SKColorType.Bgra8888, SKAlphaType.Premul));
         Marshal.Copy(picture.Bgra, 0, bitmap.GetPixels(), picture.Bgra.Length);
         using var image = SKImage.FromBitmap(bitmap);
         canvas.DrawImage(image, target, new SKSamplingOptions(SKFilterMode.Linear));
