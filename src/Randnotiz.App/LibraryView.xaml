@@ -109,7 +109,7 @@
           <Button x:Name="NewButton" Style="{StaticResource Primary}" Tag="{StaticResource IconPlus}" Content="Neue Notiz" Padding="22,6" Click="OnNew" />
           <Button x:Name="ImportButton" Tag="{StaticResource IconImport}" Content="Importieren" Padding="22,6" ToolTip="PDF oder Grafik importieren" Click="OnImport" />
           <Button x:Name="SelectButton" Tag="{StaticResource IconCheck}" Content="Auswählen" Padding="22,6" ToolTip="Notizen auswählen, als PDF exportieren oder in den Papierkorb legen" Click="OnStartSelecting" />
-          <Button x:Name="FolderMenuButton" Tag="{StaticResource IconFolder}" Content="Ordner …" Padding="22,6" Visibility="Collapsed" Click="OnFolderMenu" ToolTip="Ordner umbenennen, verschieben, löschen" />
+          <Button x:Name="FolderMenuButton" Tag="{StaticResource IconFolder}" Content="Ordner …" Padding="22,6" Visibility="Collapsed" Click="OnFolderMenu" ToolTip="Ordner umbenennen, löschen, Unterordner anlegen" />
         </WrapPanel>
         <WrapPanel x:Name="SelectBar" Visibility="Collapsed">
           <Button x:Name="ExportSelectionButton" Style="{StaticResource Primary}" Tag="{StaticResource IconExport}" Padding="22,6" Click="OnExportSelection" />
@@ -127,7 +127,7 @@
         <TextBlock x:Name="NoticeText" FontSize="18" TextWrapping="Wrap" VerticalAlignment="Center" />
       </DockPanel>
     </Border>
-    <ScrollViewer VerticalScrollBarVisibility="Auto" PanningMode="VerticalOnly" Focusable="False">
+    <ScrollViewer x:Name="NotesScroller" VerticalScrollBarVisibility="Auto" PanningMode="VerticalOnly" Focusable="False">
       <StackPanel Margin="0,0,12,24">
         <WrapPanel x:Name="Subfolders" Margin="5,0,5,8" />
         <TextBlock x:Name="Empty" FontSize="20" Foreground="{StaticResource MutedInk}" Margin="8,60" HorizontalAlignment="Center" TextWrapping="Wrap" />

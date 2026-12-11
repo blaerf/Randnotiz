@@ -22,6 +22,9 @@ public partial class BrowseView : UserControl
     public LibraryActions Actions { get; }
     public DialogPresenter Dialogs { get; }
 
+    /// <summary>Notizen und Ordner ziehen (ab 0.18.0).</summary>
+    public HoldDrag Drag { get; }
+
     public event Action? BackupRequested, RestoreRequested;
 
     public BrowseView(NoteStore store, FolderStore folders, Trash trash)
@@ -40,6 +43,7 @@ public partial class BrowseView : UserControl
         Library.NoteMenuRequested += async note => await Actions.NoteMenuAsync(note);
         Library.TrashRequested += async notes => await Actions.TrashNotesAsync(notes);
         ShowFolderTree();
+        Drag = new HoldDrag(Main, PickToDrag, AimDrop, DropDragged, () => [PaneScroller, Library.Scroller]);
         _settings.BackRequested += ShowNotes;
         _settings.BackupRequested += () => BackupRequested?.Invoke();
         _settings.RestoreRequested += () => RestoreRequested?.Invoke();
@@ -105,6 +109,58 @@ public partial class BrowseView : UserControl
         item.Checked += (_, _) => ShowLibrary(item, LibraryScope.Folder(folder.Id));
         item.Click += OnNavClick;
         return item;
+    }
+
+    // --- Ziehen (ab 0.18.0): Notizen in Ordner, Ordner in Ordner; „Alle Notizen“ heißt: ohne Ordner bzw. oberste Ebene ---
+
+    private sealed record DraggedNotes(IReadOnlyList<NoteSummary> Notes);
+    private sealed record DraggedFolder(Guid Id);
+
+    /// <summary>Ein Ordner in der Leiste oder als Unterordner-Knopf in der Übersicht.</summary>
+    private Guid? FolderOf(DependencyObject element)
+        => element is RadioButton { DataContext: Guid id } item && item.Parent == FolderTree ? id : Library.SubfolderOf(element);
+
+    private bool ShowsLibrary => Section.Content == Library;
+
+    private DragItem? PickToDrag(Point at)
+    {
+        if (_folders.Error is not null) return null; // eine unlesbare Ordnerdatei wird nicht überschrieben
+        if (HoldDrag.FindValueAt(Main, at, FolderOf) is { } folderId && _folders.Find(folderId) is { } folder)
+            return new DragItem(new DraggedFolder(folderId), "Ordner „" + folder.Name + "“");
+        if (!ShowsLibrary || HoldDrag.FindAt(Main, at, Library.NotesToDrag) is not { } notes) return null;
+        return new DragItem(new DraggedNotes(notes), notes.Count == 1 ? notes[0].Title : $"{notes.Count} Notizen");
+    }
+
+    private DropSpot? AimDrop(object payload, Point at)
+    {
+        FrameworkElement? element;
+        Guid? target;
+        if (HoldDrag.FindAt(Main, at, e => e == AllItem ? AllItem : null) is not null) (element, target) = (AllItem, null);
+        else
+        {
+            target = HoldDrag.FindValueAt(Main, at, FolderOf);
+            element = target is null ? null : HoldDrag.FindAt(Main, at, e => FolderOf(e) is not null ? (FrameworkElement)e : null);
+        }
+        if (element is null || !CanDrop(payload, target)) return null;
+        return new DropSpot(target is { } id ? id : TopLevel, HoldDrag.BoundsIn(Main, element), IsGap: false);
+    }
+
+    /// <summary>Kennzeichen für „Alle Notizen“ als Ziel (ein Ziel darf nicht null sein).</summary>
+    private static readonly object TopLevel = new();
+
+    /// <summary>Nur Ziele, die etwas ändern: nicht der jetzige Ort, kein Ordner in sich selbst oder seine Unterordner.</summary>
+    private bool CanDrop(object payload, Guid? target) => payload switch
+    {
+        DraggedNotes dragged => dragged.Notes.Any(n => _folders.FolderOf(n.Id) != target),
+        DraggedFolder dragged => _folders.Find(dragged.Id)?.ParentId != target && dragged.Id != target && _folders.CanMove(dragged.Id, target),
+        _ => false,
+    };
+
+    private async void DropDragged(object payload, object target)
+    {
+        var folderId = target is Guid id ? id : (Guid?)null;
+        if (payload is DraggedNotes notes) await Actions.MoveNotesAsync(notes.Notes, folderId);
+        if (payload is DraggedFolder folder) await Actions.MoveFolderAsync(folder.Id, folderId);
     }
 
     private void ShowLibrary(RadioButton item, LibraryScope scope)

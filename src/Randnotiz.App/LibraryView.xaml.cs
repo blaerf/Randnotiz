@@ -231,11 +231,31 @@ public partial class LibraryView : UserControl
                 Tag = FindResource("IconFolder"), MinHeight = 64, MaxWidth = 340,
                 Content = new TextBlock { Text = child.Name, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 270 },
             };
+            button.DataContext = child.Id; // für das Ziehen (ab 0.18.0)
             AutomationProperties.SetName(button, "Unterordner " + child.Name);
             button.Click += (_, _) => FolderOpened?.Invoke(child.Id);
             Subfolders.Children.Add(button);
         }
     }
+
+    // --- Ziehen (ab 0.18.0, siehe LibraryDrag) ---
+
+    /// <summary>Die Rollfläche mit Unterordnern und Notizen.</summary>
+    public ScrollViewer Scroller => NotesScroller;
+
+    /// <summary>Notizen, die mit dem Eintrag zum Element gezogen werden: im Auswahlmodus alle gewählten, wenn er dazugehört,
+    /// sonst nur er. Null, wenn das Element zu keiner Notiz gehört.</summary>
+    public IReadOnlyList<NoteSummary>? NotesToDrag(DependencyObject element)
+    {
+        if (element is not FrameworkElement { DataContext: Entry entry }) return null;
+        if (!_isSelecting || !entry.IsSelected) return [entry.Note];
+        var notes = _entries.ToDictionary(e => e.Note.Id, e => e.Note);
+        return [.. _selected.Select(id => notes[id])];
+    }
+
+    /// <summary>Kennung des Unterordners, zu dessen Knopf das Element gehört.</summary>
+    public Guid? SubfolderOf(DependencyObject element)
+        => element is Button { DataContext: Guid id } button && button.Parent == Subfolders ? id : null;
 
     private string EmptyText(string search, NoteFolder? folder)
     {

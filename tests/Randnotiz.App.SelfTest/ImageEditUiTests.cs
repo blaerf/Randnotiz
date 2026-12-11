@@ -218,7 +218,7 @@ internal static class ImageEditUiTests
         Tap(pen, editor, "CropApplyButton");
         Check(originalPage.Objects[0] == originalImage, "Bearbeiten der Kopie ändert das Original nicht");
         var copyImage = copy.Objects[0];
-        Tap(pen, editor, "PageUpButton");                          // Kopie nach vorn
+        editor.MovePage(copy, editor.Note.Pages.IndexOf(copy) - 1); // Kopie nach vorn (das Ziehen selbst prüft PageOrderUiTests)
         Find<ListBox>(editor, "PageList").SelectedIndex = 1;       // Original anzeigen
         await Settle();
         Check(Page(editor) == originalPage, "Original angezeigt");

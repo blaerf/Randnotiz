@@ -58,6 +58,14 @@ public static class Program
                 app.Shutdown();
                 return;
             }
+            if (args.Length > 1 && args[1] == "ziehen")
+            {
+                // Schneller Lauf für das Ziehen (ab 0.18.0): Ordner und Notizen, Reihenfolge beim PDF-Export, Seiten
+                try { File.WriteAllBytes(Path.Combine(_out, "Skript.pdf"), TestFiles.Pdf()); await FolderTests.Run(_out); await ExportTests.Run(_out); await PageOrderUiTests.Run(_out); Check(_unhandled.Count == 0, "kein unbehandelter Fehler: " + string.Join(" | ", _unhandled.Select(x => x.Message))); code = 0; Console.WriteLine("SELFTEST OK"); }
+                catch (Exception e) { Console.WriteLine("SELFTEST FEHLER\n" + e + "\nUnbehandelt: " + string.Join("\n", _unhandled)); }
+                app.Shutdown();
+                return;
+            }
             if (args.Length > 1 && args[1] == "seiten")
             {
                 // Schneller Lauf nur für Umsortieren und Duplizieren von Seiten
@@ -321,6 +329,28 @@ public static class Program
         await Dispatcher.CurrentDispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
     }
 
+    /// <summary>Ziehen nach kurzem Halten (ab 0.18.0): aufsetzen, ruhig halten, in kleinen Schritten zum Ziel, dort abheben.
+    /// Mit <paramref name="hold"/> false ohne Pause: dann darf nichts gezogen werden. Ein Finger meldet weder Schweben noch Mausdruck.</summary>
+    internal static async Task HoldAndDrag(FakePen pen, FrameworkElement from, FrameworkElement to, Point? inTarget = null, bool hold = true, bool finger = false, Action? beforeUp = null)
+    {
+        var a = pen.Position(from, new Point(from.ActualWidth / 2, from.ActualHeight / 2));
+        var b = pen.Position(to, inTarget ?? new Point(to.ActualWidth / 2, to.ActualHeight / 2));
+        if (!finger) pen.Hover(a);
+        pen.Down(a);
+        if (!finger) pen.PressMessage(a);
+        if (hold) await Task.Delay(900);
+        const int Steps = 12;
+        for (var i = 1; i <= Steps; i++)
+        {
+            pen.Move(a + (b - a) * i / Steps);
+            await Task.Delay(15);
+        }
+        beforeUp?.Invoke();
+        pen.Up(b);
+        pen.LeaveRange();
+        await Settle();
+    }
+
     internal static async Task WaitFor(Func<bool> done)
     {
         for (var i = 0; i < 200; i++) { if (done()) return; await Task.Delay(50); }
@@ -343,6 +373,15 @@ public static class Program
         File.WriteAllText(request, "");
         for (var i = 0; i < 40 && File.Exists(request); i++) await Task.Delay(100);
         if (File.Exists(request)) { File.Delete(request); Console.WriteLine("    (kein Bildschirmfoto: " + name + ")"); }
+    }
+
+    /// <summary>Foto während des Ziehens (ab 0.18.0): Rahmen, Linie und Beschriftung liegen in der Adorner-Ebene des Fensters,
+    /// die <see cref="Shot(Window, string)"/> nicht mit aufnimmt. Prüft zugleich, dass sie zu sehen sind.</summary>
+    internal static void ShotWhileDragging(Window w, string name)
+    {
+        var frame = (FrameworkElement)VisualTreeHelper.GetChild(w, 0);
+        Check(ObjectTests.Descendants<System.Windows.Documents.Adorner>(frame).Any(a => a.GetType().Name == "DragAdorner"), name + ": Ziehen ist zu sehen");
+        Shot(frame, name);
     }
 
     internal static void Shot(FrameworkElement root, string name)

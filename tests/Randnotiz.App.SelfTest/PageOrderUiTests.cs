@@ -28,72 +28,69 @@ internal static class PageOrderUiTests
         var editor = win.Editor!;
         var surface = Find<InkSurface>(editor, "Surface");
         var pen = new FakePen(win);
-        Button first = Find<Button>(editor, "PageFirstButton"), up = Find<Button>(editor, "PageUpButton"),
-            down = Find<Button>(editor, "PageDownButton"), last = Find<Button>(editor, "PageLastButton"),
-            duplicate = Find<Button>(editor, "DuplicatePageButton"), undo = Find<Button>(editor, "UndoButton");
+        Button duplicate = Find<Button>(editor, "DuplicatePageButton"), undo = Find<Button>(editor, "UndoButton");
 
-        foreach (var b in new[] { first, up, down, last, duplicate })
-            Check(b.IsVisible && b.ActualHeight >= 56 && b.ActualWidth >= 80, $"{b.Content} sichtbar und groß genug ({b.ActualWidth:0} × {b.ActualHeight:0})");
+        Check(new[] { "PageFirstButton", "PageUpButton", "PageDownButton", "PageLastButton" }.All(n => editor.FindName(n) is null), "keine Knöpfe Anfang/Hoch/Runter/Ende mehr (ab 0.18.0)");
+        Check(duplicate.IsVisible && duplicate.ActualHeight >= 56 && duplicate.ActualWidth >= 80, $"Duplizieren sichtbar und groß genug ({duplicate.ActualWidth:0} × {duplicate.ActualHeight:0})");
         Check(Find<TextBlock>(editor, "PageActionsTitle").Text == "Seite 1 von 6", "Überschrift nennt Seite und Anzahl");
         Shot(win, "seiten-1-leiste");
         Shot(Sidebar(editor), "seiten-1b-leiste-ausschnitt");
 
-        // Randaktionen auf der ersten Seite
-        Check(!first.IsEnabled && !up.IsEnabled && down.IsEnabled && last.IsEnabled, "erste Seite: Anfang und Hoch gesperrt");
-        Check((string)up.ToolTip == "Diese Seite steht schon am Anfang.", "gesperrter Knopf sagt, warum");
+        // Ziehen ohne Wirkung: ohne Halten, an die eigene Stelle, neben die Liste
         var steps = UndoCount(editor);
-        pen.Tap(up);
-        pen.Tap(first);
-        await Settle();
-        Check(Ids(editor).SequenceEqual(start.Select(s => s.Id)) && UndoCount(editor) == steps, "Tipp auf gesperrte Knöpfe ändert nichts");
+        await DragPage(pen, editor, 2, 0, hold: false);
+        await DragPage(pen, editor, 2, 3);
+        await HoldAndDrag(pen, Item(editor, 2), surface);
+        Check(Ids(editor).SequenceEqual(start.Select(s => s.Id)) && UndoCount(editor) == steps, "ohne Halten, an die eigene Stelle oder neben die Liste: nichts geändert");
 
-        // Jeder Knopf, die Bildseite (Seite 3) wandert
+        // Die Bildseite (Seite 3) wandert; lange Wege rollen die Liste mit
         var picture = editor.Note.Pages[2];
-        pen.Tap(Item(editor, 2));
-        await Settle();
-        Check(editor.PageIndex == 2 && surface.Page == picture, "Stifttipp auf Seite 3 in der Leiste öffnet sie");
-        pen.Tap(up);
-        await Settle();
-        CheckShown(editor, picture, 1, "Hoch");
-        pen.Tap(last);
-        await Settle();
-        CheckShown(editor, picture, 5, "Ende");
-        Check(!down.IsEnabled && !last.IsEnabled && up.IsEnabled && first.IsEnabled, "letzte Seite: Runter und Ende gesperrt");
-        Check((string)down.ToolTip == "Diese Seite steht schon am Ende.", "gesperrtes Runter sagt, warum");
+        await DragPage(pen, editor, 2, 1);
+        CheckShown(editor, picture, 1, "eine Stelle nach oben");
+        await DragPage(pen, editor, 1, 6, beforeUp: () => ShotWhileDragging(win, "seiten-2a-ziehen"));
+        CheckShown(editor, picture, 5, "ans Ende (Liste rollt mit)");
         await WaitFor(() => editor.BackgroundReady);
         await Task.Delay(1500); // Vorschaubilder
         Shot(win, "seiten-2-ans-ende");
-        pen.Tap(down);
-        pen.Tap(last);
-        Check(editor.PageIndex == 5 && UndoCount(editor) == steps + 2, "Runter/Ende am Ende ändern nichts");
-        pen.Tap(first);
-        await Settle();
-        CheckShown(editor, picture, 0, "Anfang");
-        pen.Tap(down);
-        await Settle();
-        CheckShown(editor, picture, 1, "Runter");
-        // Wiederholt, mit einer anderen Seite (die kleine gepunktete Seite 5)
+        await DragPage(pen, editor, 5, 0);
+        CheckShown(editor, picture, 0, "an den Anfang (Liste rollt mit)");
+        await DragPage(pen, editor, 0, 2);
+        CheckShown(editor, picture, 1, "eine Stelle nach unten");
+        // Eine andere Seite (die kleine gepunktete Seite 5) über drei Seiten hinweg
         var small = editor.Note.Pages[4];
-        pen.Tap(Item(editor, 4));
-        pen.Tap(up);
-        pen.Tap(up);
-        pen.Tap(up);
-        await Settle();
-        CheckShown(editor, small, 1, "dreimal Hoch");
-        Check(UndoCount(editor) == steps + 7, "jeder Knopfdruck ist ein Rückgängig-Schritt");
+        await DragPage(pen, editor, 4, 1);
+        CheckShown(editor, small, 1, "drei Stellen nach oben");
+        // Mit dem Finger: kurz halten, dann ziehen
+        FakePen? finger = null;
+        try { finger = new FakePen(win, onlyWhileSending: true, type: System.Windows.Input.TabletDeviceType.Touch); }
+        catch (Exception e) { Console.WriteLine("    (kein Testfinger möglich: " + e.Message + ")"); }
+        var moves = 5;
+        if (finger is not null)
+        {
+
+            // Waagerecht, damit die Liste nicht rollt: Wine kennt die Randanzeige beim Rollen nicht (BeginPanningFeedback fehlt).
+            var row = Item(editor, 1);
+            await HoldAndDrag(finger, row, row, new Point(row.ActualWidth + 300, row.ActualHeight / 2), hold: false, finger: true);
+            Check(editor.Note.Pages.IndexOf(small) == 1 && UndoCount(editor) == steps + moves, "Finger ohne Halten: nichts verschoben");
+            await DragPage(finger, editor, 1, 3, finger: true);
+            CheckShown(editor, small, 2, "Finger: eine Stelle nach unten");
+            finger.Dispose();
+            moves++;
+        }
+        Check(UndoCount(editor) == steps + moves, "jedes Ziehen ist ein Rückgängig-Schritt");
         Check(editor.Note.Pages.Select(p => (p.Id, TestNotes.Content(p))).OrderBy(x => x.Id).SequenceEqual(start.OrderBy(x => x.Id)),
             "Umsortieren lässt jeden Seiteninhalt unverändert");
         await Task.Delay(1500);
         Shot(win, "seiten-3-umsortiert");
 
         // Rückgängig Schritt für Schritt; die Anzeige folgt der betroffenen Seite
-        for (var i = 0; i < 7; i++)
+        for (var i = 0; i < moves; i++)
         {
             pen.Tap(undo);
             await Settle();
             CheckConsistent(editor, $"nach Rückgängig {i + 1}");
         }
-        Check(Ids(editor).SequenceEqual(start.Select(s => s.Id)), "siebenmal Rückgängig stellt die alte Reihenfolge her");
+        Check(Ids(editor).SequenceEqual(start.Select(s => s.Id)), "Rückgängig für jedes Ziehen stellt die alte Reihenfolge her");
 
         // Duplizieren mit einem Strich, der beim Tipp noch nicht abgeschlossen ist
         var grid = editor.Note.Pages[3];
@@ -141,9 +138,7 @@ internal static class PageOrderUiTests
         Shot(win, "seiten-5-original-und-kopie");
 
         // Kopie umsortieren, dann alles zurück: Original bleibt, Kopie geht
-        pen.Tap(Item(editor, 4));
-        pen.Tap(first);
-        await Settle();
+        await DragPage(pen, editor, 4, 0);
         CheckShown(editor, copy, 0, "Kopie an den Anfang");
         while (editor.Note.Pages.Contains(copy) && UndoCount(editor) > 0)
         {
@@ -174,9 +169,7 @@ internal static class PageOrderUiTests
         Wave(surface, 900); // dritte Seite (zweite Kopie der PDF-Seite) beschreiben
         pen.Tap(Item(editor, 5)); // karierte Seite mit Objekten
         pen.Tap(duplicate);
-        pen.Tap(Item(editor, 6));
-        pen.Tap(last);
-        await Settle();
+        await DragPage(pen, editor, 6, 10);
         CheckConsistent(editor, "nach gemischtem Duplizieren");
         var order = editor.Note.Pages.Select(p => (p.Id, TestNotes.Content(p))).ToList();
         Check(editor.Note.Pages.Select(p => p.Id).Distinct().Count() == 10, "zehn Seiten mit eigenen Ids");
@@ -220,7 +213,7 @@ internal static class PageOrderUiTests
         Check(restoredStore.Load(note.Id).Pages.Select(p => (p.Id, TestNotes.Content(p))).SequenceEqual(order), "Sicherung/Wiederherstellung erhält Reihenfolge und Inhalte");
     }
 
-    /// <summary>Eine Notiz mit einer Seite: alle Verschiebeknöpfe gesperrt, Tipps darauf ändern keine Datei.</summary>
+    /// <summary>Eine Notiz mit einer Seite: Ziehen der Seite ändert nichts, auch keine Datei.</summary>
     private static async Task EdgeButtonsChangeNothing(string dir)
     {
         var root = Path.Combine(dir, "seiten-einzeln");
@@ -239,17 +232,16 @@ internal static class PageOrderUiTests
         await Settle();
         var view = win.Editor!;
         var pen = new FakePen(win);
-        var buttons = new[] { "PageFirstButton", "PageUpButton", "PageDownButton", "PageLastButton" }.Select(n => Find<Button>(view, n)).ToList();
-        Check(buttons.All(b => !b.IsEnabled) && Find<Button>(view, "DuplicatePageButton").IsEnabled, "eine Seite: nur Duplizieren möglich");
-        Check(buttons.All(b => (string)b.ToolTip == "Die Notiz hat nur diese eine Seite."), "gesperrte Knöpfe sagen, warum");
+        Check(Find<Button>(view, "DuplicatePageButton").IsEnabled, "eine Seite: Duplizieren möglich");
         Check(Find<TextBlock>(view, "PageActionsTitle").Text == "Seite 1 von 1", "Überschrift bei einer Seite");
         Shot(Sidebar(view), "seiten-0-eine-seite");
-        foreach (var b in buttons) pen.Tap(b);
-        await Settle();
+        await DragPage(pen, view, 0, 1);
+        await DragPage(pen, view, 0, 0);
+        Check(UndoCount(view) == 0, "einzige Seite ziehen ändert nichts");
         pen.Dispose();
         win.Close();
         await WaitFor(() => !win.IsVisible);
-        Check(Hashes() == before, "Öffnen und gesperrte Knöpfe ändern keine Datei");
+        Check(Hashes() == before, "Öffnen und Ziehen der einzigen Seite ändern keine Datei");
     }
 
     private static List<Guid> Ids(EditorView editor) => [.. editor.Note.Pages.Select(p => p.Id)];
@@ -278,6 +270,49 @@ internal static class PageOrderUiTests
         list.ScrollIntoView(list.Items[index]);
         list.UpdateLayout();
         return (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(index);
+    }
+
+    /// <summary>Seite an der Stelle <paramref name="from"/> kurz halten und in die Lücke <paramref name="gap"/> ziehen (0 = vor die erste,
+    /// Anzahl = hinter die letzte). Ist die Ziel-Lücke nicht zu sehen, bleibt der Stift am Rand der Liste, bis sie mitgerollt ist.</summary>
+    private static async Task DragPage(FakePen pen, EditorView editor, int from, int gap, bool hold = true, bool finger = false, Action? beforeUp = null)
+    {
+        var list = Find<ListBox>(editor, "PageList");
+        var count = editor.Note.Pages.Count;
+        var source = Item(editor, from);
+        var a = pen.Position(source, new Point(source.ActualWidth / 2, source.ActualHeight / 2));
+        if (!finger) pen.Hover(a);
+        pen.Down(a);
+        if (!finger) pen.PressMessage(a);
+        if (hold) await Task.Delay(900);
+        var edge = pen.Position(list, new Point(list.ActualWidth / 2, gap <= from ? 6 : list.ActualHeight - 6));
+        Point b = a, current = a;
+        for (var tries = 0; tries < 200; tries++)
+        {
+            var targetIndex = Math.Min(gap, count - 1);
+            if (list.ItemContainerGenerator.ContainerFromIndex(targetIndex) is ListBoxItem target && target.IsVisible)
+            {
+                var top = target.TransformToAncestor(list).Transform(new Point(0, 0)).Y;
+                if (top >= 0 && top + target.ActualHeight <= list.ActualHeight)
+                {
+                    b = pen.Position(target, new Point(target.ActualWidth / 2, gap < count ? 12 : target.ActualHeight - 12));
+                    break;
+                }
+            }
+            if (!hold) break; // ohne Halten rollt nichts mit
+            pen.Move(edge);
+            current = edge;
+            await Task.Delay(40);
+        }
+        const int Steps = 10;
+        for (var i = 1; i <= Steps; i++)
+        {
+            pen.Move(current + (b - current) * i / Steps);
+            await Task.Delay(15);
+        }
+        beforeUp?.Invoke();
+        pen.Up(b);
+        pen.LeaveRange();
+        await Settle();
     }
 
     private static FrameworkElement Sidebar(EditorView editor) => (FrameworkElement)Find<ListBox>(editor, "PageList").Parent;

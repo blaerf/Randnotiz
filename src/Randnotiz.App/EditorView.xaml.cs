@@ -52,6 +52,9 @@ public partial class EditorView : UserControl
     /// <summary>Langer Druck mit der Stiftspitze neben dem Blatt (grauer Bereich) im Whiteboard Mode.</summary>
     private readonly HoldWatcher _deskHold = new();
 
+    /// <summary>Seiten in der Leiste umsortieren (ab 0.18.0).</summary>
+    public HoldDrag PageDrag { get; }
+
     public event Action? BackRequested, ImportRequested, PlaceRequested, TrashPageRequested;
     /// <summary>PDF-Export der Notiz; true heißt mit Papiermuster.</summary>
     public event Action<bool>? ExportRequested;
@@ -115,6 +118,7 @@ public partial class EditorView : UserControl
         ToolButton(_tools.Current).IsChecked = true; // wählt über OnTool auch die gemerkten Einstellungen
         ListPages();
         Loaded += (_, _) => ApplyFit();
+        PageDrag = new HoldDrag(Sidebar, PickPage, AimPage, DropPage, () => HoldDrag.ScrollerIn(PageList) is { } list ? [list] : []);
         Unloaded += (_, _) => Close();
         ShowPage(0);
     }
@@ -246,10 +250,6 @@ public partial class EditorView : UserControl
 
     // --- Seiten umsortieren und duplizieren (ab 0.10.0) ---
 
-    private void OnPageFirst(object s, RoutedEventArgs e) => MoveCurrentPage(0);
-    private void OnPageUp(object s, RoutedEventArgs e) => MoveCurrentPage(_page - 1);
-    private void OnPageDown(object s, RoutedEventArgs e) => MoveCurrentPage(_page + 1);
-    private void OnPageLast(object s, RoutedEventArgs e) => MoveCurrentPage(Note.Pages.Count - 1);
     private void OnDuplicatePage(object s, RoutedEventArgs e) => DuplicateCurrentPage();
 
     private void OnTrashPage(object s, RoutedEventArgs e)
@@ -275,13 +275,42 @@ public partial class EditorView : UserControl
 
     private void OnHideTrashHint(object s, RoutedEventArgs e) => TrashBar.Visibility = Visibility.Collapsed;
 
-    /// <summary>Stellt die angezeigte Seite an eine neue Stelle; sie bleibt angezeigt.
-    /// Am Rand (etwa „Hoch“ auf der ersten Seite) ändert sich nichts; die Knöpfe sind dort ohnehin gesperrt.</summary>
-    public void MoveCurrentPage(int newIndex)
+    /// <summary>Stellt eine Seite an eine neue Stelle (ab 0.18.0 per Ziehen in der Seitenleiste) und zeigt sie. Ein Rückgängig-Schritt.</summary>
+    public void MovePage(NotePage page, int newIndex)
     {
-        FinishInput(); // ein Strich, der gerade entsteht, gehört noch zu dieser Seite
+        FinishInput(); // ein Strich, der gerade entsteht, gehört noch zur angezeigten Seite
         CloseMenus();
-        _editor.MovePage(Note.Pages[_page], newIndex);
+        if (!_editor.MovePage(page, newIndex)) return;
+        if (Surface.Page != page) ShowPage(Note.Pages.IndexOf(page));
+    }
+
+    // --- Seiten ziehen (ab 0.18.0): Seite in der Leiste kurz halten, an die neue Stelle ziehen ---
+
+    private DragItem? PickPage(Point at)
+    {
+        if (HoldDrag.FindAt(Sidebar, at, e => e is ListBoxItem { DataContext: PageItem item } ? item : null) is not { } item) return null;
+        return new DragItem(item.Page, $"Seite {item.Number}");
+    }
+
+    /// <summary>Lücke zwischen den sichtbaren Seiten der Leiste; außerhalb der Liste kein Ziel.</summary>
+    private DropSpot? AimPage(object payload, Point at)
+    {
+        if (!HoldDrag.BoundsIn(Sidebar, PageList).Contains(at)) return null;
+        var page = (NotePage)payload;
+        var from = Note.Pages.IndexOf(page);
+        var rows = Enumerable.Range(0, Note.Pages.Count)
+            .Select(i => (Index: i, Row: PageList.ItemContainerGenerator.ContainerFromIndex(i) as FrameworkElement))
+            .Where(r => r.Row is { IsVisible: true })
+            .Select(r => (r.Index, r.Row!));
+        if (from < 0 || HoldDrag.GapAt(Sidebar, at, rows) is not { } gap || !Reorder.Changes(from, gap.Gap)) return null;
+        return new DropSpot(gap.Gap, gap.Line, IsGap: true);
+    }
+
+    private void DropPage(object payload, object target)
+    {
+        var page = (NotePage)payload;
+        var from = Note.Pages.IndexOf(page);
+        if (from >= 0) MovePage(page, Reorder.IndexForGap(from, (int)target));
     }
 
     /// <summary>Legt eine vollständige Kopie direkt hinter der angezeigten Seite an und öffnet sie.</summary>
@@ -304,21 +333,12 @@ public partial class EditorView : UserControl
         ShowPageActions();
     }
 
-    /// <summary>Überschrift und gesperrte Randknöpfe. Ein gesperrter Knopf sagt im Hinweis, warum.</summary>
+    /// <summary>Überschrift über den Seitenknöpfen und ihre Hinweise.</summary>
     private void ShowPageActions()
     {
         var count = Note.Pages.Count;
         var number = _page + 1;
         PageActionsTitle.Text = $"Seite {number} von {count}";
-        var isFirst = _page == 0;
-        var isLast = _page == count - 1;
-        PageFirstButton.IsEnabled = PageUpButton.IsEnabled = !isFirst;
-        PageDownButton.IsEnabled = PageLastButton.IsEnabled = !isLast;
-        var alone = count == 1 ? "Die Notiz hat nur diese eine Seite." : null;
-        PageFirstButton.ToolTip = alone ?? (isFirst ? "Diese Seite steht schon am Anfang." : $"Seite {number} an den Anfang stellen");
-        PageUpButton.ToolTip = alone ?? (isFirst ? "Diese Seite steht schon am Anfang." : $"Seite {number} eine Stelle nach oben");
-        PageDownButton.ToolTip = alone ?? (isLast ? "Diese Seite steht schon am Ende." : $"Seite {number} eine Stelle nach unten");
-        PageLastButton.ToolTip = alone ?? (isLast ? "Diese Seite steht schon am Ende." : $"Seite {number} ans Ende stellen");
         TrashPageButton.ToolTip = count == 1
             ? "Diese Seite in den Papierkorb legen. Die Notiz bleibt und bekommt eine neue leere Seite."
             : $"Seite {number} in den Papierkorb legen. Wiederherstellen über Übersicht › Papierkorb.";

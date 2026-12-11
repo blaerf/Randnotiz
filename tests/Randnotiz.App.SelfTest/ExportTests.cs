@@ -101,21 +101,20 @@ internal static class ExportTests
         await Settle();
         var dialog = (OrderDialog)Browse(win).Dialogs.Open!;
         Check(dialog.Titles.SequenceEqual(["Übung: 1/2", "Einzeln", "Skript", "Übung: 1/2"]), "Liste zeigt die Notizen in der Reihenfolge der Auswahl");
-        Check(new[] { "FirstButton", "UpButton", "DownButton", "LastButton" }.All(n => Find<Button>(dialog, n).ActualHeight >= 56), "Knöpfe zum Verschieben sind groß genug");
-        Check(!Find<Button>(dialog, "UpButton").IsEnabled, "oberste Notiz lässt sich nicht höher schieben");
-        pen.Tap(Find<Button>(dialog, "DownButton"));
-        await Settle();
-        pen.Tap(ObjectTests.Descendants<RadioButton>(dialog).Single(r => AutomationProperties.GetName(r).Contains("Skript")));
-        await Settle();
-        pen.Tap(Find<Button>(dialog, "FirstButton"));
-        await Settle();
+        // Ab 0.18.0 per Ziehen: kurz halten, auf die obere Hälfte einer Zeile = davor, untere Hälfte der letzten = ans Ende
+        Check(ObjectTests.Descendants<Button>(dialog).All(b => b.Name is "CancelButton" or "ConfirmButton"), "keine Verschiebeknöpfe mehr");
+        Check(OrderRows(dialog).All(r => r.ActualHeight >= 56), "Zeilen sind groß genug zum Greifen");
+        await HoldAndDrag(pen, OrderRows(dialog)[0], OrderRows(dialog)[3], new Point(40, 30), hold: false);
+        Check(dialog.Titles.SequenceEqual(["Übung: 1/2", "Einzeln", "Skript", "Übung: 1/2"]), "ohne Halten: Reihenfolge unverändert");
+        await HoldAndDrag(pen, OrderRows(dialog)[0], OrderRows(dialog)[2], new Point(40, 8));
+        Check(dialog.Titles.SequenceEqual(["Einzeln", "Übung: 1/2", "Skript", "Übung: 1/2"]), "erste Notiz hinter die zweite gezogen");
+        await HoldAndDrag(pen, OrderRows(dialog)[2], OrderRows(dialog)[0], new Point(40, 8), beforeUp: () => ShotWhileDragging(win, "10c-reihenfolge"));
         Check(dialog.Titles.SequenceEqual(["Skript", "Einzeln", "Übung: 1/2", "Übung: 1/2"]), "Reihenfolge mit dem Stift geändert");
-        Shot(win, "10c-reihenfolge");
-        pen.Tap(Find<Button>(dialog, "LastButton"));
-        await Settle();
-        pen.Tap(Find<Button>(dialog, "UpButton"));
-        await Settle();
-        Check(dialog.Titles.SequenceEqual(["Einzeln", "Übung: 1/2", "Skript", "Übung: 1/2"]), "Ende und Hoch wirken");
+        var last = OrderRows(dialog)[3];
+        await HoldAndDrag(pen, OrderRows(dialog)[0], last, new Point(40, last.ActualHeight - 8));
+        Check(dialog.Titles.SequenceEqual(["Einzeln", "Übung: 1/2", "Übung: 1/2", "Skript"]), "ans Ende gezogen");
+        await HoldAndDrag(pen, OrderRows(dialog)[3], OrderRows(dialog)[2], new Point(40, 8));
+        Check(dialog.Titles.SequenceEqual(["Einzeln", "Übung: 1/2", "Skript", "Übung: 1/2"]), "eine Stelle nach oben gezogen");
 
         pen.Tap(Find<Button>(dialog, "CancelButton"));
         await Settle();
@@ -124,8 +123,9 @@ internal static class ExportTests
         await StartAndTap(win, pen, "Together");
         await WaitFor(() => Browse(win).Dialogs.Open is OrderDialog);
         await Settle();
-        pen.Tap(Part<Button>(win, "LastButton"));
-        await Settle();
+        var order = (OrderDialog)Browse(win).Dialogs.Open!;
+        var end = OrderRows(order)[3];
+        await HoldAndDrag(pen, OrderRows(order)[0], end, new Point(40, end.ActualHeight - 8));
         pen.Tap(Part<Button>(win, "ConfirmButton"));
         await Message(win, pen, "1 PDF erstellt", "10d-fertig");
         Check(Widths(path).SequenceEqual([700, 793, 800, 400, 400, 500, 520, 400, 420, 440]), "gemeinsame PDF: geänderte Notizreihenfolge, gleiche Seitenreihenfolge: " + string.Join(' ', Widths(path)));
@@ -280,13 +280,17 @@ internal static class ExportTests
             await WaitFor(() => Browse(win).Dialogs.Open is OrderDialog);
             await Settle();
             Shot(win, "10j-reihenfolge-schmal");
-            foreach (var name in new[] { "FirstButton", "LastButton", "CancelButton", "ConfirmButton" })
+            foreach (var name in new[] { "CancelButton", "ConfirmButton" })
                 Check(FitsInto(win, Part<Button>(win, name)), name + " ist im schmalen Fenster ganz zu sehen");
             pen.Tap(Part<Button>(win, "CancelButton"));
             await Settle();
         }
         win.Close();
     }
+
+    /// <summary>Die Zeilen des Reihenfolge-Dialogs von oben nach unten.</summary>
+    private static List<Border> OrderRows(OrderDialog dialog)
+        => [.. ObjectTests.Descendants<Border>(dialog).Where(b => b.Parent is StackPanel && b.DataContext is NoteSummary)];
 
     private static bool FitsInto(MainWindow win, FrameworkElement element)
     {

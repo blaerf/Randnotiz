@@ -7,7 +7,7 @@ using static Randnotiz.App.SelfTest.Program;
 
 namespace Randnotiz.App.SelfTest;
 
-/// <summary>Ordner, Umbenennen, Verschieben und globale Suche, alles nur mit dem nachgebauten Stift bedient.</summary>
+/// <summary>Ordner, Umbenennen, Verschieben per Ziehen (ab 0.18.0) und globale Suche, alles mit dem nachgebauten Stift bzw. Finger bedient.</summary>
 internal static class FolderTests
 {
     public static async Task Run(string dir)
@@ -71,16 +71,27 @@ internal static class FolderTests
         await Settle();
         Check(Titles(win).SequenceEqual(["Analysis"]) && folders().PathOf(folders().FolderOf(newId)) == "Studium › Mathe", "neue Notiz liegt im geöffneten Ordner, er ist nach dem Schließen wieder offen");
 
-        // Notiz verschieben und umbenennen
+        // Notiz per Ziehen verschieben (ab 0.18.0) und umbenennen
         OpenAll(win, pen);
         await Settle();
-        await NoteMenu(win, pen, "Skript", "Move");
-        Check(!Dialog<RadioButton>(win, "FolderTop").IsEnabled, "jetziger Ort ist gesperrt");
-        pen.Tap(Dialog<RadioButton>(win, FolderDialog.PartName(Id(folders(), "Archiv"))));
+        pen.Tap(ByName(win, "Notiz verwalten: Skript"));
         await Settle();
-        Shot(win, "8b-verschieben");
-        await Confirm(win, pen);
-        Check(folders().PathOf(folders().FolderOf(old.Id)) == "Archiv", "Notiz verschoben");
+        Check(Browse(win).Actions.OpenDialog?.FindName("Rename") is not null && Browse(win).Actions.OpenDialog?.FindName("Move") is null, "Notizmenü ohne „In Ordner verschieben“");
+        pen.Tap(Dialog<Button>(win, "CancelButton"));
+        await Settle();
+        await HoldAndDrag(pen, ByName(win, "Skript"), FolderItem(win, "Archiv"), hold: false);
+        Check(folders().FolderOf(old.Id) is null, "ohne Halten: nichts verschoben");
+        // Nur im Teststift: Seine nachgebauten Mausbewegungen tragen keine neue Stelle, der Knopf hält den Stift für nie weggezogen
+        // und öffnet die Notiz beim Abheben. Ein echter Stift öffnet nach dem Wegziehen nichts (Surface-Prüfschritt).
+        if (win.Editor is not null)
+        {
+            await win.CloseEditorAsync();
+            await Settle();
+        }
+        await HoldAndDrag(pen, ByName(win, "Skript"), FolderItem(win, "Archiv"), beforeUp: () => ShotWhileDragging(win, "8b-verschieben"));
+        Check(folders().PathOf(folders().FolderOf(old.Id)) == "Archiv" && win.Editor is null, "Halten und auf Archiv ziehen: Notiz verschoben, nicht geöffnet");
+        Check(Notice(win) == "„Skript“ liegt jetzt in „Archiv“.", "Hinweis nennt das Ziel: " + Notice(win));
+        Check(Titles(win).SequenceEqual(["Skript", "Analysis"]) || Titles(win).Order().SequenceEqual(["Analysis", "Skript"]), "Alle Notizen zeigt sie weiter");
         await NoteMenu(win, pen, "Skript", "Rename");
         await Type(win, pen, "Übung neu");
         await Confirm(win, pen);
@@ -143,15 +154,56 @@ internal static class FolderTests
 
     private static async Task MoveFolders(MainWindow win, FakePen pen, Func<FolderStore> folders, Guid noteInMath)
     {
-        await FolderMenu(win, pen, "Studium", "Move");
-        Check(!Dialog<RadioButton>(win, FolderDialog.PartName(Id(folders(), "Studium"))).IsEnabled
-            && !Dialog<RadioButton>(win, FolderDialog.PartName(Id(folders(), "Mathe"))).IsEnabled, "Ordner selbst und Unterordner sind als Ziel gesperrt");
-        Check(!Dialog<Button>(win, "ConfirmButton").IsEnabled, "ohne Ziel kein Verschieben");
-        pen.Tap(Dialog<RadioButton>(win, FolderDialog.PartName(Id(folders(), "Mathe"))));
-        Check(!Dialog<Button>(win, "ConfirmButton").IsEnabled, "Tipp auf gesperrtes Ziel wirkt nicht");
-        pen.Tap(Dialog<RadioButton>(win, FolderDialog.PartName(Id(folders(), "Archiv"))));
-        await Confirm(win, pen);
+        OpenFolder(win, pen, "Studium");
+        await Settle();
+        pen.Tap(Find<Button>(win.Library!, "FolderMenuButton"));
+        await Settle();
+        Check(Browse(win).Actions.OpenDialog?.FindName("Rename") is not null && Browse(win).Actions.OpenDialog?.FindName("Move") is null, "Ordnermenü ohne „Verschieben“");
+        pen.Tap(Dialog<Button>(win, "CancelButton"));
+        await Settle();
+
+        // Ordner in der Leiste ziehen (ab 0.18.0)
+        await HoldAndDrag(pen, FolderItem(win, "Studium"), FolderItem(win, "Mathe"));
+        Check(Tree(folders()) == "Archiv0 Studium0 Mathe1", "Ordner in den eigenen Unterordner: nichts geändert");
+        await HoldAndDrag(pen, FolderItem(win, "Studium"), FolderItem(win, "Archiv"));
         Check(Tree(folders()) == "Archiv0 Studium1 Mathe2" && folders().PathOf(folders().FolderOf(noteInMath)) == "Archiv › Studium › Mathe", "Ordner verschoben, Unterordner und Notiz sind mitgekommen");
+        Check(Notice(win) == "Der Ordner „Studium“ liegt jetzt in „Archiv“.", "Hinweis zum Ordner: " + Notice(win));
+
+        // Unterordner-Knopf in der Übersicht auf „Alle Notizen“: oberste Ebene, dann wieder zurück
+        OpenFolder(win, pen, "Archiv");
+        await Settle();
+        await HoldAndDrag(pen, ByName(win, "Unterordner Studium"), Find<RadioButton>(Browse(win), "AllItem"));
+        Check(Tree(folders()) == "Archiv0 Studium0 Mathe1", "Unterordner auf „Alle Notizen“: oberste Ebene");
+        await HoldAndDrag(pen, FolderItem(win, "Studium"), FolderItem(win, "Archiv"));
+        Check(Tree(folders()) == "Archiv0 Studium1 Mathe2", "wieder in Archiv");
+
+        // Finger: kurz halten, dann ziehen; ohne Halten nichts
+        OpenFolder(win, pen, "Archiv");
+        await Settle();
+        FakePen? finger = null;
+        try { finger = new FakePen(win, onlyWhileSending: true, type: System.Windows.Input.TabletDeviceType.Touch); }
+        catch (Exception e) { Console.WriteLine("    (kein Testfinger möglich: " + e.Message + ")"); }
+        if (finger is not null)
+        {
+            // Waagerecht, damit die Liste nicht rollt: Wine kennt die Randanzeige beim Rollen nicht (BeginPanningFeedback fehlt).
+            var card = ByName(win, "Geometrie");
+            await HoldAndDrag(finger, card, card, new Point(-200, card.ActualHeight / 2), hold: false, finger: true);
+            if (win.Editor is not null) // wie beim Stift oben: nur im Teststift öffnet die Karte trotz Wegziehen
+            {
+                await win.CloseEditorAsync();
+                await Settle();
+            }
+            Check(Titles(win).SequenceEqual(["Geometrie"]), "Finger ohne Halten: nichts verschoben");
+            await HoldAndDrag(finger, ByName(win, "Geometrie"), Find<RadioButton>(Browse(win), "AllItem"), finger: true);
+            Check(Titles(win).Count == 0 && Notice(win).Contains("in keinem Ordner mehr"), "Finger: kurz halten und auf „Alle Notizen“ ziehen nimmt die Notiz aus dem Ordner");
+            finger.Dispose();
+            OpenAll(win, pen);
+            await Settle();
+            await HoldAndDrag(pen, ByName(win, "Geometrie"), FolderItem(win, "Archiv"));
+            OpenFolder(win, pen, "Archiv");
+            await Settle();
+            Check(Titles(win).SequenceEqual(["Geometrie"]), "Stift: wieder in Archiv");
+        }
         await FolderMenu(win, pen, "Studium", "Rename");
         await Type(win, pen, "Uni");
         await Confirm(win, pen);
@@ -280,6 +332,8 @@ internal static class FolderTests
     private static BrowseView Browse(MainWindow win) => (BrowseView)((ContentControl)win.FindName("Host")).Content;
     private static List<RadioButton> FolderItems(MainWindow win) => [.. Find<StackPanel>(Browse(win), "FolderTree").Children.OfType<RadioButton>()];
     private static T Dialog<T>(MainWindow win, string name) where T : class => Find<T>(Browse(win).Actions.OpenDialog ?? throw new Exception("Kein Dialog offen"), name);
+    private static RadioButton FolderItem(MainWindow win, string name) => FolderItems(win).First(i => AutomationProperties.GetName(i) == "Ordner " + name);
+    private static string Notice(MainWindow win) => Find<FrameworkElement>(win.Library!, "NoticeBar").IsVisible ? Find<TextBlock>(win.Library!, "NoticeText").Text : "";
     private static Button ByName(MainWindow win, string name) => ObjectTests.Descendants<Button>(win.Library!).First(b => AutomationProperties.GetName(b) == name);
     private static string Tree(FolderStore folders) => string.Join(' ', folders.Tree().Select(x => x.Folder.Name + x.Depth));
     private static Guid Id(FolderStore folders, string name) => folders.Tree().First(x => x.Folder.Name == name).Folder.Id;

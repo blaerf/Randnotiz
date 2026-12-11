@@ -54,6 +54,7 @@ internal static class BackupTests
         var running = win.Backup.BackupToAsync(backup);
         await WaitFor(() => DialogOf<MessageDialog>(win) is not null);
         Check(win.Library is not null && File.Exists(backup), "Sicherung speichert zuerst die offene Notiz");
+        await Settle(); // bis der Dialog im Fenster hängt; sonst lässt sich sein Knopf noch nicht antippen
         using (var pen = new FakePen(win)) pen.Tap(Part<Button>(win, "CancelButton"));
         await running;
 

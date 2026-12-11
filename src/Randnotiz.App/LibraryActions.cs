@@ -3,7 +3,7 @@ using Randnotiz.Core;
 
 namespace Randnotiz.App;
 
-/// <summary>Anlegen, Umbenennen, Verschieben und Löschen in der Übersicht, jeweils mit seinem Dialog.</summary>
+/// <summary>Anlegen, Umbenennen, Verschieben und Löschen in der Übersicht. Verschoben wird ab 0.18.0 nur noch per Ziehen (LibraryDrag).</summary>
 public sealed class LibraryActions(NoteStore notes, FolderStore folders, Trash trash, DialogPresenter dialogs, Func<Task> stopPreviews)
 {
     /// <summary>Ordner oder Notizen haben sich geändert.</summary>
@@ -29,12 +29,10 @@ public sealed class LibraryActions(NoteStore notes, FolderStore folders, Trash t
         [
             new("NewSubfolder", "Neuer Unterordner", "IconPlus"),
             new("Rename", "Umbenennen", "IconPen"),
-            new("Move", "Verschieben", "IconFolder"),
             new("Delete", "Löschen", "IconDelete"),
         ]));
         if (choice == "NewSubfolder") await CreateFolderAsync(id);
         if (choice == "Rename") await RenameFolderAsync(folder);
-        if (choice == "Move") await MoveFolderAsync(folder);
         if (choice == "Delete") await DeleteFolderAsync(folder);
     }
 
@@ -42,12 +40,10 @@ public sealed class LibraryActions(NoteStore notes, FolderStore folders, Trash t
     {
         var choices = new List<ActionDialog.Choice>();
         if (note.Error is null) choices.Add(new("Rename", "Umbenennen", "IconPen"));
-        choices.Add(new("Move", "In Ordner verschieben", "IconFolder"));
         choices.Add(new("Trash", "In den Papierkorb", "IconDelete"));
         var choice = await ShowAsync(new ActionDialog($"Notiz „{note.Title}“", choices));
         if (choice == "Rename")
             await ShowAsync(new NameDialog("Notiz umbenennen", note.Title, Note.MaxTitleLength, "Umbenennen", title => notes.Rename(note.Id, title)));
-        if (choice == "Move") await MoveNoteAsync(note);
         if (choice == "Trash") await TrashNoteAsync(note);
     }
 
@@ -84,17 +80,34 @@ public sealed class LibraryActions(NoteStore notes, FolderStore folders, Trash t
     private Task RenameFolderAsync(NoteFolder folder)
         => ShowAsync(new NameDialog("Ordner umbenennen", folder.Name, FolderStore.MaxNameLength, "Umbenennen", name => folders.Rename(folder.Id, name)));
 
-    private async Task MoveFolderAsync(NoteFolder folder)
+    /// <summary>Notizen in einen Ordner gezogen, ohne Ordner: zurück unter „Alle Notizen“ (ab 0.18.0). Ohne Rückfrage wie bisher,
+    /// ein Hinweis sagt, wo sie jetzt liegen.</summary>
+    public async Task MoveNotesAsync(IReadOnlyList<NoteSummary> chosen, Guid? folderId)
     {
-        var target = await ShowAsync(new FolderDialog($"„{folder.Name}“ verschieben", "Oberste Ebene", folders, folder.ParentId, to => folders.CanMove(folder.Id, to)));
-        if (target is not null) await ApplyAsync(() => folders.Move(folder.Id, target.FolderId));
+        var moved = 0;
+        await ApplyAsync(() =>
+        {
+            foreach (var note in chosen.Where(n => folders.FolderOf(n.Id) != folderId))
+            {
+                folders.MoveNote(note.Id, folderId);
+                moved++;
+            }
+        });
+        if (moved == 0) return;
+        var place = folderId is null ? "in keinem Ordner mehr (unter „Alle Notizen“)" : $"in „{folders.Find(folderId)?.Name}“";
+        Notice?.Invoke(moved == 1 && chosen.Count == 1 ? $"„{chosen[0].Title}“ liegt jetzt {place}." : $"{moved} Notizen liegen jetzt {place}.");
     }
 
-    private async Task MoveNoteAsync(NoteSummary note)
+    /// <summary>Einen Ordner samt Inhalt in einen anderen gezogen, ohne Ziel: auf die oberste Ebene (ab 0.18.0).</summary>
+    public async Task MoveFolderAsync(Guid id, Guid? parentId)
     {
-        if (await CheckUsableAsync() is false) return;
-        var target = await ShowAsync(new FolderDialog($"„{note.Title}“ verschieben", "Kein Ordner", folders, folders.FolderOf(note.Id), _ => true));
-        if (target is not null) await ApplyAsync(() => folders.MoveNote(note.Id, target.FolderId));
+        if (folders.Find(id) is not { } folder || folder.ParentId == parentId || !folders.CanMove(id, parentId)) return;
+        var done = false;
+        await ApplyAsync(() => { folders.Move(id, parentId); done = true; });
+        if (!done) return;
+        Notice?.Invoke(parentId is null
+            ? $"Der Ordner „{folder.Name}“ liegt jetzt auf der obersten Ebene."
+            : $"Der Ordner „{folder.Name}“ liegt jetzt in „{folders.Find(parentId)?.Name}“.");
     }
 
     private async Task DeleteFolderAsync(NoteFolder folder)

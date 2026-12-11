@@ -8,7 +8,7 @@
       <RadioButton x:Name="TrashNav" DockPanel.Dock="Bottom" Style="{StaticResource NavItem}" GroupName="Nav" Tag="{StaticResource IconDelete}" Margin="8,4,8,0" Checked="OnTrash" AutomationProperties.Name="Papierkorb">
         <DockPanel><TextBlock x:Name="TrashCount" DockPanel.Dock="Right" Style="{StaticResource SmallText}" Margin="12,0,0,0" VerticalAlignment="Center" /><TextBlock Text="Papierkorb" /></DockPanel>
       </RadioButton>
-      <ScrollViewer VerticalScrollBarVisibility="Auto" PanningMode="VerticalOnly" Focusable="False">
+      <ScrollViewer x:Name="PaneScroller" VerticalScrollBarVisibility="Auto" PanningMode="VerticalOnly" Focusable="False">
         <StackPanel>
           <RadioButton x:Name="AllItem" Style="{StaticResource NavItem}" GroupName="Nav" Tag="{StaticResource IconNote}" Content="Alle Notizen" Checked="OnAll" Click="OnNavClick" AutomationProperties.Name="Alle Notizen" />
           <RadioButton Style="{StaticResource NavItem}" IsEnabled="False" Tag="{StaticResource IconStar}" AutomationProperties.Name="Favoriten, kommt später">

@@ -168,49 +168,6 @@ public sealed class NameDialog : LibraryDialog<string>
     }
 }
 
-/// <summary>Das gewählte Ziel; ohne Ordner die oberste Ebene.</summary>
-public sealed record FolderTarget(Guid? FolderId);
-
-/// <summary>Wahl eines Zielordners. Nicht erlaubte Ziele und der jetzige Ort sind gesperrt.</summary>
-public sealed class FolderDialog : LibraryDialog<FolderTarget>
-{
-    private readonly Button _confirm;
-    private FolderTarget? _chosen;
-
-    public FolderDialog(string title, string topLabel, FolderStore folders, Guid? current, Func<Guid?, bool> isAllowed) : base(title, 640)
-    {
-        AddTarget(topLabel, null, 0, current, isAllowed);
-        foreach (var (folder, depth) in folders.Tree()) AddTarget(folder.Name, folder.Id, depth + 1, current, isAllowed);
-        AddButton("CancelButton", "Abbrechen", Cancel);
-        _confirm = AddButton("ConfirmButton", "Hierhin verschieben", () => Finish(_chosen), isPrimary: true);
-        _confirm.IsEnabled = false;
-    }
-
-    private void AddTarget(string name, Guid? folderId, int depth, Guid? current, Func<Guid?, bool> isAllowed)
-    {
-        var isCurrent = folderId == current;
-        var target = new RadioButton
-        {
-            GroupName = "Target", Style = (Style)Application.Current.FindResource("Choice"), MinHeight = 60, FontSize = 20,
-            Content = isCurrent ? name + " (jetziger Ort)" : name,
-            Tag = Application.Current.FindResource(folderId is null ? "IconNote" : "IconFolder"),
-            HorizontalContentAlignment = HorizontalAlignment.Left,
-            Margin = new Thickness(3 + FolderIndent.Of(depth), 2, 3, 2),
-            IsEnabled = !isCurrent && isAllowed(folderId),
-        };
-        AutomationProperties.SetName(target, name);
-        target.Checked += (_, _) =>
-        {
-            _chosen = new FolderTarget(folderId);
-            _confirm.IsEnabled = true;
-        };
-        RegisterPart(PartName(folderId), target);
-        AddContent(target);
-    }
-
-    public static string PartName(Guid? folderId) => folderId is { } id ? "Folder" + id.ToString("N") : "FolderTop";
-}
-
 /// <summary>Einrückung von Unterordnern. Sehr tiefe Ebenen rücken nicht weiter ein, damit der Name lesbar bleibt.</summary>
 internal static class FolderIndent
 {
