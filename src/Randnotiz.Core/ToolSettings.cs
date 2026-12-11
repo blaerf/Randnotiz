@@ -13,7 +13,8 @@ public sealed record ToolSetting(uint Rgb, double WidthMm, int Opacity, bool Pre
 public sealed record ToolRange(double MinWidthMm, double MaxWidthMm, ToolSetting Default);
 
 /// <summary>Merkt sich die letzten Einstellungen je Schreibwerkzeug und das zuletzt benutzte Werkzeug in einer kleinen JSON-Datei.
-/// Eine fehlende oder unlesbare Datei ergibt die Startwerte; Notizen sind davon nie betroffen.</summary>
+/// Eine fehlende oder unlesbare Datei ergibt die Startwerte; Notizen sind davon nie betroffen.
+/// Ab 0.17.0 steht dort auch, ob die Formerkennung an ist (fehlt der Eintrag, ist sie an; ältere Versionen überlesen ihn).</summary>
 public sealed class ToolSettings
 {
     public const int MinOpacity = 10, MaxOpacity = 100;
@@ -31,12 +32,15 @@ public sealed class ToolSettings
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true, Converters = { new JsonStringEnumConverter() },
     };
 
-    private sealed record FileContent(int Schema, InkKind Current, Dictionary<InkKind, ToolSetting> Tools);
+    private sealed record FileContent(int Schema, InkKind Current, Dictionary<InkKind, ToolSetting> Tools, bool? Shapes = null);
 
     private readonly string _path;
     private readonly Dictionary<InkKind, ToolSetting> _tools = [];
 
     public InkKind Current { get; private set; } = InkKind.Pen;
+
+    /// <summary>Formerkennung an (Startwert, Entscheidung des Nutzers vom 11.12.2026) oder aus.</summary>
+    public bool Shapes { get; private set; } = true;
 
     /// <summary>Letzter Fehler beim Schreiben; die Einstellungen gelten dann nur bis zum Beenden.</summary>
     public string? SaveError { get; private set; }
@@ -49,6 +53,7 @@ public sealed class ToolSettings
             if (File.Exists(path) && JsonSerializer.Deserialize<FileContent>(File.ReadAllBytes(path), Json) is { Schema: 1 } file)
             {
                 if (Enum.IsDefined(file.Current)) Current = file.Current;
+                Shapes = file.Shapes ?? true;
                 foreach (var (kind, setting) in file.Tools ?? [])
                     if (Ranges.ContainsKey(kind) && setting is not null) _tools[kind] = Clamp(kind, setting);
             }
@@ -71,6 +76,13 @@ public sealed class ToolSettings
         Save();
     }
 
+    public void SetShapes(bool on)
+    {
+        if (Shapes == on) return;
+        Shapes = on;
+        Save();
+    }
+
     private static ToolSetting Clamp(InkKind kind, ToolSetting s)
     {
         var range = Ranges[kind];
@@ -84,7 +96,7 @@ public sealed class ToolSettings
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
             var all = Ranges.Keys.ToDictionary(k => k, k => this[k]);
-            NoteStore.AtomicWrite(_path, JsonSerializer.SerializeToUtf8Bytes(new FileContent(1, Current, all), Json));
+            NoteStore.AtomicWrite(_path, JsonSerializer.SerializeToUtf8Bytes(new FileContent(1, Current, all, Shapes), Json));
             SaveError = null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SaveError = e.Message; }

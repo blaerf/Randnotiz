@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Input.StylusPlugIns;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Randnotiz.Core;
 
 namespace Randnotiz.App;
@@ -120,6 +121,9 @@ public sealed class InkSurface : Border
     private RulerView? _ruler;
     /// <summary>Kante, an der der laufende Strich entlangläuft; null: frei geschrieben.</summary>
     private RulerGuide? _guide;
+    /// <summary>Formerkennung (ab 0.17.0): liegt die Spitze am Ende eines freien Strichs ruhig, wird er zur sauberen Form.</summary>
+    private readonly StillPen _still = new();
+    private readonly DispatcherTimer _shapeTimer = new(DispatcherPriority.Background);
 
     public event Action? GestureStarted, GestureEnded;
 
@@ -168,7 +172,13 @@ public sealed class InkSurface : Border
         Loaded += (_, _) => _pen.RefreshTablets();
         UpdateAttributes();
         _hold.Held += OnHold;
+        // Niedrige Vorrangstufe wie beim langen Druck: Schon eingetroffene Stiftbewegungen werden vorher ausgewertet.
+        _shapeTimer.Tick += OnShapeTimer;
     }
+
+    /// <summary>Formerkennung an: Wer am Ende eines Strichs den Stift kurz ruhig hält, bekommt eine saubere Form,
+    /// sofern der Strich einer gleicht (<see cref="ShapeRecognizer"/>). Gilt für alle vier Schreibwerkzeuge, nicht am Lineal.</summary>
+    public bool RecognizeShapes { get; set; } = true;
 
     public NotePage? Page
     {
@@ -399,6 +409,7 @@ public sealed class InkSurface : Border
             return;
         }
         Continue(points, viewport);
+        if (tool == InkTool.Pen && RecognizeShapes && _guide is null) WatchStill(viewport, restart: true);
     }
 
     /// <summary>Im Rahmen aufsetzen greift die Auswahl; daneben beginnt ein neues Lasso und die alte Auswahl endet.</summary>
@@ -448,6 +459,62 @@ public sealed class InkSurface : Border
             _points.Add(p);
             if (_gesture == InkTool.Pen && _mouseStroke is not null) _mouseStroke.StylusPoints.Add(new StylusPoint(p.X, p.Y, p.Pressure));
         }
+        if (_gesture == InkTool.Pen && _shapeTimer.IsEnabled) WatchStill(viewport, restart: false);
+    }
+
+    // --- Formerkennung (ab 0.17.0) ---
+
+    /// <summary>Beginnt die Wartezeit, sobald die Spitze an einer neuen Stelle liegt. Bildschirmpunkte: Zoom ändert die Toleranz nicht.</summary>
+    private void WatchStill(Point viewport, bool restart)
+    {
+        var now = Environment.TickCount64;
+        if (restart) _still.Start(viewport.X, viewport.Y, now);
+        else if (!_still.Move(viewport.X, viewport.Y, now)) return;
+        _shapeTimer.Stop();
+        _shapeTimer.Interval = StillPen.HoldTime;
+        _shapeTimer.Start();
+    }
+
+    private void StopWatchingStill() => _shapeTimer.Stop();
+
+    private void OnShapeTimer(object? sender, EventArgs e)
+    {
+        _shapeTimer.Stop();
+        if (_gesture != InkTool.Pen || _guide is not null || !RecognizeShapes || _page is null || Editor is null || _points.Count < 2) return;
+        var now = Environment.TickCount64;
+        if (!_still.Due(now))
+        {
+            // Die Uhr lief zu früh (Vorrangstufe, Rundung): den Rest abwarten.
+            _shapeTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(1, StillPen.HoldTime.TotalMilliseconds - (now - _still.Since)));
+            _shapeTimer.Start();
+            return;
+        }
+        var drawn = InkStroke.Create(_argb, _strokeWidth, _points, _kind);
+        // Keine Form erkannt: Der Strich läuft einfach weiter, als wäre nichts gewesen.
+        if (ShapeRecognizer.ToStroke(drawn) is not { } shape) return;
+
+        // Der Kontakt ist damit fertig. Bis zum Abheben zeichnet der Stift nichts mehr, die nasse Spur ist sofort weg.
+        _pen.Held = true;
+        ShowWetInk(false);
+        _hold.Stop();
+        _gesture = null;
+        if (_mouseStroke is not null) _presenter.Strokes.Remove(_mouseStroke);
+        _mouseStroke = null;
+        _points.Clear();
+        // Zwei Schritte: Rückgängig bringt zuerst den freihändigen Strich zurück, dann nimmt es ihn weg.
+        Editor.AddStroke(_page, drawn);
+        Editor.ReplaceStroke(_page, drawn.Id, shape);
+        ShapeDrawn?.Invoke(shape);
+        GestureEnded?.Invoke();
+    }
+
+    /// <summary>Eine Form ist entstanden (auch für den Selbsttest).</summary>
+    public event Action<InkStroke>? ShapeDrawn;
+
+    /// <summary>Blendet die Spur des DynamicRenderer aus oder wieder ein. Er entfernt sie selbst erst nach dem Abheben.</summary>
+    private void ShowWetInk(bool show)
+    {
+        if (_pen.RootVisual is ContainerVisual wet) wet.Opacity = show ? 1 : 0;
     }
 
     /// <summary>Am Lineal: der Fußpunkt auf der Kante, mit unverändertem Druck. Frei: der Punkt selbst.</summary>
@@ -461,6 +528,7 @@ public sealed class InkSurface : Border
     public void FinishInput()
     {
         _hold.Stop();
+        StopWatchingStill();
         if (_gesture is not { } gesture) return;
         _gesture = null;
         _guide = null;
@@ -478,6 +546,7 @@ public sealed class InkSurface : Border
     /// ein angefangenes Lasso weg, die Auswahl wie beim Aufsetzen. Für den langen Druck, der das Werkzeugrad öffnet.</summary>
     private void CancelInput()
     {
+        StopWatchingStill();
         if (_gesture is not { } gesture) return;
         _gesture = null;
         _guide = null;
@@ -544,6 +613,7 @@ public sealed class InkSurface : Border
         base.OnStylusDown(e);
         if (!IsPen(e.StylusDevice)) return;
         CaptureStylus();
+        ShowWetInk(true); // nach einer Form ausgeblendet; die alte Spur ist da längst entfernt
         var tool = e.Inverted ? InkTool.Eraser : _tool;
         _selectionAtDown = [.. _selected];
         Begin(tool, Read(e), e.GetPosition(ViewportElement));

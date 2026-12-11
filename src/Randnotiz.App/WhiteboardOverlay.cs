@@ -31,6 +31,8 @@ public sealed class WhiteboardOverlay : Canvas
     public CheckBox PressureSwitch { get; } = new();
     /// <summary>Lineal ein/aus (ab 0.16.0). Ändert kein Werkzeug und keine Werkzeugeinstellung; das Rad bleibt offen.</summary>
     public CheckBox RulerSwitch { get; } = new();
+    /// <summary>Formerkennung ein/aus (ab 0.17.0). Wird gemerkt; das Rad bleibt offen.</summary>
+    public CheckBox ShapesSwitch { get; } = new();
     /// <summary>Deckkraft und Stiftdruck; bei Radierer und Auswählen ausgeblendet, dann zeigt das Feld nur den Linealschalter.</summary>
     public FrameworkElement ToolRows { get; }
 
@@ -55,6 +57,8 @@ public sealed class WhiteboardOverlay : Canvas
         AutomationProperties.SetName(OpacitySlider, "Deckkraft in Prozent");
         AutomationProperties.SetName(PressureSwitch, "Stiftdruck");
         AutomationProperties.SetName(RulerSwitch, "Lineal");
+        AutomationProperties.SetName(ShapesSwitch, "Formen erkennen");
+        ShapesSwitch.Style = (Style)Application.Current.FindResource("Switch");
         PressureSwitch.Style = (Style)Application.Current.FindResource("Switch");
         RulerSwitch.Style = (Style)Application.Current.FindResource("Switch");
         var opacityRow = new DockPanel();
@@ -85,6 +89,18 @@ public sealed class WhiteboardOverlay : Canvas
                 new TextBlock { Text = "Gerade Linien an der Kante; Hilfsmittel, nicht im PDF", Style = (Style)Application.Current.FindResource("SmallText"), FontSize = 15, TextWrapping = TextWrapping.Wrap },
             },
         });
+        var shapesRow = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
+        DockPanel.SetDock(ShapesSwitch, Dock.Right);
+        shapesRow.Children.Add(ShapesSwitch);
+        shapesRow.Children.Add(new StackPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new TextBlock { Text = "Formen erkennen", FontWeight = FontWeights.SemiBold },
+                new TextBlock { Text = "Form zeichnen, Stift am Ende kurz ruhig halten", Style = (Style)Application.Current.FindResource("SmallText"), FontSize = 15, TextWrapping = TextWrapping.Wrap },
+            },
+        });
         ToolRows = new StackPanel
         {
             Children =
@@ -110,10 +126,11 @@ public sealed class WhiteboardOverlay : Canvas
                     ToolRows,
                     new Border { Height = 1, Background = (Brush)Application.Current.FindResource("Line"), Margin = new Thickness(0, 8, 0, 4) },
                     rulerRow,
+                    shapesRow,
                 },
             },
         };
-        AutomationProperties.SetName(Details, "Deckkraft, Stiftdruck und Lineal");
+        AutomationProperties.SetName(Details, "Deckkraft, Stiftdruck, Lineal und Formen");
         Children.Add(Details);
 
         // Rotes „!“ oben rechts, solange nicht gespeichert werden kann (die Statuszeile ist ausgeblendet). Nimmt keine Berührung an.

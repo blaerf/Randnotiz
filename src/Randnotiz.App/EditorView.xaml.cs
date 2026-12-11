@@ -107,6 +107,7 @@ public partial class EditorView : UserControl
         Surface.ViewportElement = Scroller;
         WireToolWheel();
         WireRuler();
+        WireShapes();
 
         TitleBox.Text = note.Title;
         CreateSwatches();
@@ -677,6 +678,8 @@ public partial class EditorView : UserControl
         // Linealschalter: ändert weder Werkzeug noch Einstellungen; Rad und Feld bleiben offen wie bei den übrigen Reglern im Feld.
         Whiteboard.RulerSwitch.Checked += (_, _) => { if (!_showingTool) ShowRuler(true); };
         Whiteboard.RulerSwitch.Unchecked += (_, _) => { if (!_showingTool) ShowRuler(false); };
+        Whiteboard.ShapesSwitch.Checked += (_, _) => { if (!_showingTool) SetShapes(true); };
+        Whiteboard.ShapesSwitch.Unchecked += (_, _) => { if (!_showingTool) SetShapes(false); };
 
         // Neben dem Blatt öffnet ein langer Druck das Rad ebenfalls; schreiben kann man dort ohnehin nicht.
         _deskHold.Held += OpenWheel;
@@ -747,7 +750,8 @@ public partial class EditorView : UserControl
         try
         {
             Whiteboard.RulerSwitch.IsChecked = Ruler.IsShown;
-            // Radierer und Auswählen haben keine Einstellungen; ihr Feld zeigt nur den Linealschalter.
+            Whiteboard.ShapesSwitch.IsChecked = _tools.Shapes;
+            // Radierer und Auswählen haben keine Einstellungen; ihr Feld zeigt nur Lineal und Formerkennung.
             Whiteboard.ToolRows.Visibility = setting is null ? Visibility.Collapsed : Visibility.Visible;
             if (setting is null)
             {
@@ -811,6 +815,34 @@ public partial class EditorView : UserControl
     {
         CloseMenus();
         ShowRuler(!Ruler.IsShown);
+    }
+
+    // --- Formerkennung (ab 0.17.0) ---
+    // Eine Einstellung wie Farbe und Stärke: gilt für alle Notizen und wird in der Werkzeugdatei gemerkt (anfangs an).
+
+    public bool RecognizesShapes => Surface.RecognizeShapes;
+
+    private void WireShapes()
+    {
+        Surface.RecognizeShapes = _tools.Shapes;
+        ShapesMenuSwitch.IsChecked = _tools.Shapes;
+    }
+
+    /// <summary>Schaltet die Formerkennung ein oder aus und merkt sich das. Werkzeug und Lineal bleiben, wie sie sind.</summary>
+    public void SetShapes(bool on)
+    {
+        if (_closed) return;
+        Surface.FinishInput();
+        _tools.SetShapes(on);
+        Surface.RecognizeShapes = on;
+        ShapesMenuSwitch.IsChecked = on;
+        ShowWheel();
+    }
+
+    private void OnShapesMenu(object s, RoutedEventArgs e)
+    {
+        CloseMenus();
+        SetShapes(!_tools.Shapes);
     }
 
     // --- Handschrift auswählen, kopieren, einfügen ---

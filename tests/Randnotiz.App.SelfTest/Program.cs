@@ -74,10 +74,18 @@ public static class Program
                 app.Shutdown();
                 return;
             }
+            if (args.Length > 1 && args[1] == "formen")
+            {
+                // Formerkennung (ab 0.17.0), mit Whiteboard Mode; braucht wie dieser einen Fenstermanager
+                try { await ShapeUiTests.Run(_out); Check(_unhandled.Count == 0, "kein unbehandelter Fehler: " + string.Join(" | ", _unhandled.Select(x => x.Message))); code = 0; Console.WriteLine("SELFTEST OK"); }
+                catch (Exception e) { Console.WriteLine("SELFTEST FEHLER\n" + e + "\nUnbehandelt: " + string.Join("\n", _unhandled)); }
+                app.Shutdown();
+                return;
+            }
             if (args.Length > 1 && args[1] == "whiteboard")
             {
                 // Whiteboard Mode; braucht einen Fenstermanager (wine-lauf.sh startet Openbox) und läuft deshalb immer als eigener Lauf
-                try { await WhiteboardUiTests.Run(_out); await RulerUiTests.Run(_out); Check(_unhandled.Count == 0, "kein unbehandelter Fehler: " + string.Join(" | ", _unhandled.Select(x => x.Message))); code = 0; Console.WriteLine("SELFTEST OK"); }
+                try { await WhiteboardUiTests.Run(_out); await RulerUiTests.Run(_out); await ShapeUiTests.Run(_out); Check(_unhandled.Count == 0, "kein unbehandelter Fehler: " + string.Join(" | ", _unhandled.Select(x => x.Message))); code = 0; Console.WriteLine("SELFTEST OK"); }
                 catch (Exception e) { Console.WriteLine("SELFTEST FEHLER\n" + e + "\nUnbehandelt: " + string.Join("\n", _unhandled)); }
                 app.Shutdown();
                 return;

@@ -105,6 +105,20 @@ public sealed class NoteEditor(Note note)
         Touch(page);
     }
 
+    /// <summary>Ersetzt einen Strich an seiner Stelle in der Reihenfolge durch einen anderen, als eigener Undo-Schritt.
+    /// Für die Formerkennung (ab 0.17.0): Rückgängig bringt den freihändigen Strich zurück. Fehlt der Strich, geschieht nichts.</summary>
+    public void ReplaceStroke(NotePage page, Guid strokeId, InkStroke replacement)
+    {
+        var index = -1;
+        for (var i = 0; i < page.Strokes.Length && index < 0; i++)
+            if (page.Strokes[i].Id == strokeId) index = i;
+        if (index < 0) return;
+        EndGestures();
+        PushUndo(page);
+        page.Strokes = page.Strokes.SetItem(index, replacement);
+        Touch(page);
+    }
+
     /// <summary>Beginnt das Verschieben der Striche mit diesen Ids. Die ganze Bewegung bis EndMove ist ein Undo-Schritt.</summary>
     public void BeginMove(NotePage page, IReadOnlyCollection<Guid> strokeIds)
     {

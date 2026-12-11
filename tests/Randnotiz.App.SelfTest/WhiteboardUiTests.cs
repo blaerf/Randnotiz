@@ -55,7 +55,11 @@ internal static class WhiteboardUiTests
         Check(Hashes(root) == before, "Rad öffnen und Modus wechseln (alle sechs Seiten) ändert keine Inhaltsdatei");
         Check(editor.Note.Pages.Select(TestNotes.Content).SequenceEqual(contentBefore), "Seiteninhalte nach den Aufrufen unverändert");
 
+        // Pausen mitten im Strich: hier geht es nur um das Rad. Mit Formerkennung (ab 0.17.0, anfangs an) würde eine Pause nach einem
+        // geraden Stück eine Linie ergeben; das prüft ShapeUiTests.
+        editor.SetShapes(false);
         await NormalInputStaysNormal(win, editor, pen);
+        editor.SetShapes(true);
         await ExampleFlow(win, editor, pen);
         await ToolsAndSeparateSettings(win, editor, pen);
         await EraserAndLasso(win, editor, pen);

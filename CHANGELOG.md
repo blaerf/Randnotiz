@@ -2,6 +2,15 @@
 
 Jede Version hat einen Abschnitt. Die Pipeline übernimmt ihn als Text des Releases.
 
+## 0.17.0
+
+- Formerkennung: Form zeichnen und den Stift am Ende kurz ruhig halten, dann wird daraus eine saubere Form. Wer gleich abhebt, behält den Strich, wie er ist
+- Erkannt werden gerade Linien, Dreiecke, Rechtecke, Quadrate, andere Vierecke (Raute, Parallelogramm, schief), Kreise und Ellipsen. Fast waagrechte oder senkrechte Linien, Rechtecke und Ellipsen werden ausgerichtet
+- Gilt für Stift, Bleistift, Füller und Textmarker; die Form behält Werkzeug, Farbe und Stärke. Am Lineal wird nichts umgewandelt
+- Rückgängig bringt zuerst den freihändigen Strich zurück
+- Ein- und ausschalten über „…“ (Ansicht) › Formen erkennen, im Whiteboard Mode über die Mitte des Werkzeugrads. Anfangs an; der Zustand wird gemerkt
+- Die Formen sind normale Striche (radieren, Lasso, PDF). Dateiformat unverändert
+
 ## 0.16.0
 
 - Digitales Lineal: halbdurchsichtig über der Seite, ein- und ausblenden über „…“ (Ansicht) › Lineal, im Whiteboard Mode über die Mitte des Werkzeugrads (Schalter im Feld daneben)

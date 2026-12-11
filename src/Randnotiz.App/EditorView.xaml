@@ -225,6 +225,13 @@
                 <CheckBox x:Name="RulerMenuSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}" IsHitTestVisible="False" Focusable="False" MinHeight="0" Margin="16,-12,0,-12" />
               </DockPanel>
             </Button>
+            <!-- ab 0.17.0: Formerkennung ein/aus; der Zustand wird gemerkt -->
+            <Button x:Name="ShapesMenuButton" Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconShapes}" Click="OnShapesMenu" ToolTip="Form zeichnen und den Stift am Ende kurz ruhig halten: Daraus wird eine saubere Linie, ein Kreis, eine Ellipse, ein Dreieck oder ein Viereck." AutomationProperties.Name="Formen erkennen">
+              <DockPanel LastChildFill="False" MinWidth="200">
+                <TextBlock DockPanel.Dock="Left" Text="Formen erkennen" VerticalAlignment="Center" />
+                <CheckBox x:Name="ShapesMenuSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}" IsHitTestVisible="False" Focusable="False" MinHeight="0" Margin="16,-12,0,-12" />
+              </DockPanel>
+            </Button>
           </StackPanel>
         </Border>
       </Popup>
