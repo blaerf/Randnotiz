@@ -321,7 +321,7 @@ internal static class ExportTests
     {
         await WaitFor(() => Browse(win).Dialogs.Open is MessageDialog);
         await Settle();
-        var actual = ObjectTests.Descendants<TextBlock>(Browse(win).Dialogs.Open!).First(t => t.FontSize == 24).Text;
+        var actual = ObjectTests.Descendants<TextBlock>(Browse(win).Dialogs.Open!).First(t => t.FontSize == 20).Text;
         if (shot is not null) Shot(win, shot);
         Check(actual == heading, $"Meldung „{heading}“ (war: {actual})");
         pen.Tap(Part<Button>(win, "CancelButton"));

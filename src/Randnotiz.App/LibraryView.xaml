@@ -18,9 +18,9 @@
         <ContentPresenter VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
       </Border>
       <ControlTemplate.Triggers>
-        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="{DynamicResource SurfaceAlt}" /></Trigger>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="{DynamicResource CardHover}" /></Trigger>
         <DataTrigger Binding="{Binding IsSelected}" Value="True">
-          <Setter TargetName="Back" Property="Background" Value="{DynamicResource AccentSoft}" /><Setter TargetName="Back" Property="BorderBrush" Value="{DynamicResource Accent}" />
+          <Setter TargetName="Back" Property="Background" Value="{DynamicResource Press}" /><Setter TargetName="Back" Property="BorderBrush" Value="{DynamicResource Accent}" />
           <Setter TargetName="Back" Property="BorderThickness" Value="2" />
         </DataTrigger>
         <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Back" Property="Opacity" Value="0.4" /></Trigger>
@@ -79,7 +79,7 @@
       <Grid DockPanel.Dock="Right" Width="360" VerticalAlignment="Center" Margin="16,0,0,0">
         <TextBox x:Name="SearchBox" Padding="12,0,48,0" MaxLength="200" TextChanged="OnSearch" AutomationProperties.Name="Notizen nach Titel suchen" />
         <TextBlock x:Name="SearchHint" Text="Alle Notizen durchsuchen" Foreground="{DynamicResource FaintInk}" VerticalAlignment="Center" Margin="14,0,48,0" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" />
-        <Path Style="{StaticResource Icon}" Data="{StaticResource IconSearch}" Stroke="{DynamicResource MutedInk}" HorizontalAlignment="Right" Margin="0,0,14,0" IsHitTestVisible="False" />
+        <Path Style="{StaticResource SmallIcon}" Data="{StaticResource IconSearch}" Stroke="{DynamicResource MutedInk}" HorizontalAlignment="Right" Margin="0,0,16,0" IsHitTestVisible="False" />
         <Button x:Name="ClearSearchButton" Style="{StaticResource Flat}" Tag="{StaticResource IconClose}" HorizontalAlignment="Right" Margin="0" Visibility="Collapsed" Click="OnClearSearch" AutomationProperties.Name="Suche löschen" />
       </Grid>
       <StackPanel VerticalAlignment="Center">
@@ -105,7 +105,7 @@
     <!-- Hinweis nach „In den Papierkorb“ (ab 0.12.0), ab 0.21.0 als InfoBar -->
     <Border x:Name="NoticeBar" DockPanel.Dock="Top" Visibility="Collapsed" Style="{StaticResource InfoBar}" Margin="8,0,24,12">
       <DockPanel>
-        <Path DockPanel.Dock="Left" Style="{StaticResource Icon}" Data="{StaticResource IconInfo}" Stroke="{DynamicResource Accent}" Margin="0,0,12,0" />
+        <ContentControl DockPanel.Dock="Left" Style="{StaticResource InfoIcon}" />
         <Button DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconClose}" Margin="0" Click="OnHideNotice" AutomationProperties.Name="Hinweis schließen" />
         <TextBlock x:Name="NoticeText" TextWrapping="Wrap" VerticalAlignment="Center" />
       </DockPanel>

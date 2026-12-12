@@ -45,7 +45,7 @@
     </Border>
 
     <!-- Nur im Objektmodus -->
-    <Border x:Name="ObjectBar" DockPanel.Dock="Top" Visibility="Collapsed" Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="16,0,8,0">
+    <Border x:Name="ObjectBar" DockPanel.Dock="Top" Visibility="Collapsed" Background="{DynamicResource InfoBack}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="16,0,8,0">
       <DockPanel>
         <Button x:Name="DeleteObjectButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconDelete}" Content="Objekt löschen" IsEnabled="False" Click="OnDeleteObject" />
         <!-- ab 0.14.0: nur für Bilder. Beim Zuschneiden ersetzen Übernehmen/Abbrechen/Ganzes Bild die übrigen Knöpfe. -->
@@ -58,7 +58,7 @@
     </Border>
 
     <!-- Nur beim Auswählen von Handschrift (ab 0.9.0) -->
-    <Border x:Name="SelectionBar" DockPanel.Dock="Top" Visibility="Collapsed" Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="16,0,8,0">
+    <Border x:Name="SelectionBar" DockPanel.Dock="Top" Visibility="Collapsed" Background="{DynamicResource InfoBack}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="16,0,8,0">
       <DockPanel>
         <Button x:Name="PasteButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconPaste}" Content="Einfügen" IsEnabled="False" Click="OnPasteInk" ToolTip="Kopierte Handschrift in die Mitte des sichtbaren Bereichs einfügen" />
         <Button x:Name="CopyButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconCopy}" Content="Kopieren" IsEnabled="False" Click="OnCopyInk" ToolTip="Ausgewählte Handschrift kopieren" />
@@ -131,7 +131,7 @@
           <Button x:Name="DockUndoButton" Style="{StaticResource Flat}" Tag="{StaticResource IconUndo}" Click="OnUndo" IsEnabled="False" ToolTip="Rückgängig (Strg+Z)" AutomationProperties.Name="Rückgängig" />
           <Button x:Name="DockRedoButton" Style="{StaticResource Flat}" Tag="{StaticResource IconRedo}" Click="OnRedo" IsEnabled="False" ToolTip="Wiederholen (Strg+Y)" AutomationProperties.Name="Wiederholen" />
           <Border Width="1" Background="{DynamicResource Line}" Margin="4,12" />
-          <Button x:Name="ToolKnob" Style="{StaticResource Flat}" Background="{DynamicResource AccentSoft}" Click="OnToolKnob" ToolTip="Werkzeugrad öffnen (auch: Stift lange aufsetzen)" AutomationProperties.Name="Werkzeugrad">
+          <Button x:Name="ToolKnob" Style="{StaticResource Flat}" Click="OnToolKnob" ToolTip="Werkzeugrad öffnen (auch: Stift lange aufsetzen)" AutomationProperties.Name="Werkzeugrad">
             <Ellipse x:Name="ToolKnobColor" Width="18" Height="18" Stroke="#46000000" StrokeThickness="1" />
           </Button>
         </StackPanel>
@@ -143,7 +143,7 @@
 
       <!-- Ein Menü für alle Schreibwerkzeuge; es zeigt die Werte des gewählten -->
       <Popup x:Name="PenMenu" PlacementTarget="{Binding ElementName=PenTool}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
-        <Border Style="{StaticResource PopupCard}" Padding="16" Width="400">
+        <Border Style="{StaticResource PopupCard}" Padding="16,15,16,17" Width="400">
           <StackPanel>
             <TextBlock x:Name="PenMenuTitle" Text="Stift einstellen" FontWeight="SemiBold" />
             <TextBlock Text="Farbe" Margin="0,16,0,4" />
@@ -183,7 +183,7 @@
 
       <!-- Papier der angezeigten Seite. Ein Muster wählen schließt das Menü; Abstand ändern lässt es offen. -->
       <Popup x:Name="PaperMenu" PlacementTarget="{Binding ElementName=PaperButton}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
-        <Border Style="{StaticResource PopupCard}" Padding="16" Width="464">
+        <Border Style="{StaticResource PopupCard}" Padding="16,15,16,17" Width="464">
           <StackPanel>
             <TextBlock x:Name="PaperMenuTitle" Text="Papier dieser Seite" FontWeight="SemiBold" />
             <UniformGrid x:Name="PaperChoices" Rows="1" Margin="-3,12,-3,0">

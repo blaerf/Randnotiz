@@ -455,7 +455,7 @@ internal sealed class DragAdorner : Adorner
     private readonly double _scale;
     private readonly int _count;
     private readonly Brush _accent = (Brush)Application.Current.FindResource("Accent");
-    private readonly Brush _soft = (Brush)Application.Current.FindResource("AccentSoft");
+    private readonly Brush _soft = (Brush)Application.Current.FindResource("Hover");
     private readonly Brush _line = (Brush)Application.Current.FindResource("Line");
     private Point _at;
     private Rect? _folder;
@@ -532,7 +532,7 @@ internal sealed class DragAdorner : Adorner
             {
                 var back = box;
                 back.Offset(offset, offset);
-                dc.DrawRoundedRectangle(ThemeManager.Brush("Surface"), new Pen(_line, 1.5), back, 8, 8);
+                dc.DrawRoundedRectangle(ThemeManager.Brush("SolidSurface"), new Pen(_line, 1.5), back, 8, 8);
             }
         dc.PushClip(new RectangleGeometry(box, 8, 8));
         dc.DrawRectangle(Brushes.White, null, box);
@@ -551,7 +551,7 @@ internal sealed class DragAdorner : Adorner
             VisualTreeHelper.GetDpi(this).PixelsPerDip);
         var radius = Math.Max(15, text.Width / 2 + 8);
         var center = new Point(box.Right, box.Top);
-        dc.DrawEllipse(_accent, new Pen(ThemeManager.Brush("Surface"), 2), center, radius, 15);
+        dc.DrawEllipse(_accent, new Pen(ThemeManager.Brush("SolidSurface"), 2), center, radius, 15);
         dc.DrawText(text, new Point(center.X - text.Width / 2, center.Y - text.Height / 2));
     }
 }

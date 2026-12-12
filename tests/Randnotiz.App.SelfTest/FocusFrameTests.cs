@@ -63,13 +63,13 @@ internal static class FocusFrameTests
         Check(surface.Tool == InkTool.Eraser, "Rahmen: erster Tipp nach dem Schreiben wählt den Radierer");
         Check(eraser.IsKeyboardFocused, "Rahmen: der angetippte Knopf hat den Tastaturfokus (so entstand der Rahmen)");
         Check(RedPoints(win) == 0, "Rahmen: kein roter Rahmen nach dem Tipp (rote Punkte: " + RedPoints(win) + ")");
-        Check(BackgroundOf(eraser) == Brush("AccentSoft"), "Rahmen: gewähltes Werkzeug ist farbig hinterlegt");
+        Check(Chosen(eraser), "Rahmen: gewähltes Werkzeug ist farbig hinterlegt");
         Check(!HasFocusFrame(eraser), "Rahmen: kein Tastaturrahmen nach Stifttipp (zuletzt benutzt: " + InputManager.Current.MostRecentInputDevice?.GetType().Name  + ", Zugriffstasten unterstreichen: " + SystemParameters.KeyboardCues + ")");
 
         Draw(pen, surface, 400);
         pen.Tap(hand);
         await Settle();
-        Check(surface.Tool == InkTool.Hand && BackgroundOf(hand) == Brush("AccentSoft") && BackgroundOf(eraser) != Brush("AccentSoft"),
+        Check(surface.Tool == InkTool.Hand && Chosen(hand) && !Chosen(eraser),
             "Rahmen: Werkzeugwechsel zeigt nur das neue Werkzeug als gewählt");
         Check(RedPoints(win) == 0, "Rahmen: kein roter Rahmen nach dem Werkzeugwechsel");
         pen.Tap(Find<RadioButton>(editor, "PenTool"));
@@ -197,6 +197,9 @@ internal static class FocusFrameTests
     private static Brush Brush(string key) => (Brush)Application.Current.FindResource(key);
 
     /// <summary>Hintergrund des Kastens „Back“ in der Vorlage des Knopfs.</summary>
+    /// <summary>Gewählt wie ein WinUI-Umschaltknopf: Akzentfläche, unter dem Stift die hellere Stufe (ab 0.21.1).</summary>
+    private static bool Chosen(Control c) => BackgroundOf(c) == Brush("Accent") || BackgroundOf(c) == Brush("AccentHover");
+
     private static Brush BackgroundOf(Control c) => ((Border)c.Template.FindName("Back", c)).Background;
 
     /// <summary>Rand von „Ring“ oder „Back“, je nachdem, was die Vorlage hat.</summary>

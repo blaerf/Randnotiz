@@ -25,7 +25,7 @@
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource ControlStrokeBottom}" /></Trigger>
               <Trigger Property="IsChecked" Value="True">
                 <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource Accent}" />
-                <Setter TargetName="Ring" Property="Background" Value="{DynamicResource AccentSoft}" />
+                <Setter TargetName="Ring" Property="Background" Value="{DynamicResource Press}" />
                 <Setter TargetName="Check" Property="Visibility" Value="Visible" />
               </Trigger>
             </ControlTemplate.Triggers>

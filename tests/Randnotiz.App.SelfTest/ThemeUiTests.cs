@@ -32,6 +32,11 @@ internal static class ThemeUiTests
         Check(!ThemeManager.IsDark && Color(win, "Frame") == System.Windows.Media.Color.FromRgb(0xF3, 0xF3, 0xF3), "anfangs hell (Wie Windows; Wine hat keinen App-Modus)");
         Check(Color(win, "Accent") == System.Windows.Media.Color.FromRgb(0x00, 0x5F, 0xB8), "Akzent Windows-Blau");
         Check(Find<Button>(win.Library!, "NewButton").ActualHeight is >= 48 and < 56, $"Knöpfe 48 px hoch ({Find<Button>(win.Library!, "NewButton").ActualHeight:0})");
+        var import = Find<Button>(win.Library!, "ImportButton");
+        var search = Find<TextBox>(win.Library!, "SearchBox");
+        Check(((Border)import.Template.FindName("Back", import)).BorderBrush == win.FindResource("ButtonBorder")
+            && ((Border)search.Template.FindName("Bottom", search)).BorderBrush == win.FindResource("ControlStrokeBottom"),
+            "Knopf mit Rand nach WinUI (ControlElevationBorder), nur das Eingabefeld hat die kräftige Unterkante");
         await Photos(win, pen, note.Id, "hell");
 
         // --- Dunkel wählen: gilt sofort ---

@@ -8,7 +8,7 @@ namespace Randnotiz.App;
 /// <summary>Alles außerhalb des Editors: links die Leiste, rechts die Übersicht oder die Einstellungen.</summary>
 public partial class BrowseView : UserControl
 {
-    private const double OpenPaneWidth = 320, ClosedPaneWidth = 60;
+    private const double OpenPaneWidth = 320, ClosedPaneWidth = 56;
     /// <summary>Schmalere Fenster klappen die Leiste von selbst ein.</summary>
     private const double NarrowWindow = 900;
 

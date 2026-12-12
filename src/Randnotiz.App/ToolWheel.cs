@@ -303,7 +303,7 @@ public sealed class ToolWheel : FrameworkElement
 
         // Grundscheibe und Außenring
         dc.DrawEllipse(Res("Flyout"), line, center, G.Radius, G.Radius);
-        dc.DrawEllipse(Res("Surface"), line, center, G.ToolOuter, G.ToolOuter);
+        dc.DrawEllipse(Res("SolidSurface"), line, center, G.ToolOuter, G.ToolOuter);
 
         // Werkzeugsegmente; das aktive grün, ein gerade gedrücktes hellgrün
         var half = G.SegmentAngle(_order) / 2;
@@ -315,7 +315,7 @@ public sealed class ToolWheel : FrameworkElement
             var active = tool == _tool;
             var pressed = _press is { Part: WheelPart.Tool } p && p.Index == index;
             var hovered = Hovered(WheelPart.Tool, index);
-            var fill = active ? (hovered ? Res("AccentHover") : accent) : pressed ? Res("Press") : hovered ? Res("AccentTile") : Res("Surface");
+            var fill = active ? (hovered ? Res("AccentHover") : accent) : pressed ? Res("Press") : hovered ? Res("AccentTile") : Res("SolidSurface");
             dc.DrawGeometry(fill, new Pen(Res("Line"), 1), Sector(angle - half + 1.2, angle + half - 1.2, G.ToolInner, G.ToolOuter));
             var ink = active ? Res("OnAccent") : Res("Ink");
             // Symbol und Name übereinander, waagerecht um die Mitte des Segments. Der Name liegt auf der Seite zur Radmitte hin,
@@ -337,13 +337,13 @@ public sealed class ToolWheel : FrameworkElement
                 dc.DrawGeometry(null, new Pen(accent, 8) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, Arc(G.ArcStart, to, G.ArcTrack));
             var thumb = _draggingArc || Hovered(WheelPart.Arc) ? 14 : 12;
             if (Hovered(WheelPart.Arc)) dc.DrawEllipse(Res("Press"), null, Spot(value, G.ArcTrack), 18, 18);
-            dc.DrawEllipse(accent, new Pen(Res("Surface"), 3), Spot(value, G.ArcTrack), thumb, thumb);
+            dc.DrawEllipse(accent, new Pen(Res("SolidSurface"), 3), Spot(value, G.ArcTrack), thumb, thumb);
         }
         else dc.DrawGeometry(null, new Pen(Res("Frame"), 8) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, Arc(G.ArcStart, G.ArcEnd, G.ArcTrack));
 
         // Mitte: Werkzeug und Werte
         var centerHovered = Hovered(WheelPart.Center);
-        var centerFill = _press is { Part: WheelPart.Center } ? Res("Press") : _detailsOpen || centerHovered ? Res("AccentTile") : Res("Surface");
+        var centerFill = _press is { Part: WheelPart.Center } ? Res("Press") : _detailsOpen || centerHovered ? Res("AccentTile") : Res("SolidSurface");
         dc.DrawEllipse(centerFill, new Pen(_detailsOpen || centerHovered ? accent : Res("Line"), _detailsOpen || centerHovered ? 2 : 1), center, G.CenterRadius, G.CenterRadius);
         DrawCenter(dc, dpi);
 

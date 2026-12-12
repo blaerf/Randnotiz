@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using Randnotiz.Core;
@@ -14,7 +15,10 @@ public abstract class LibraryDialog<T> : UserControl
     private readonly StackPanel _content = new();
     /// <summary>Knöpfe, die den Inhalt bearbeiten; sie stehen in einer eigenen Zeile über „Abbrechen“ und „Weiter“.</summary>
     private readonly WrapPanel _tools = new();
-    private readonly WrapPanel _buttons = new() { HorizontalAlignment = HorizontalAlignment.Right };
+    /// <summary>Knopfzeile wie im ContentDialog: gleich breite Spalten, bestätigender Knopf links, „Abbrechen“ rechts.</summary>
+    private readonly UniformGrid _buttons = new() { Rows = 1, Margin = new Thickness(-4) };
+    /// <summary>Höchstbreite eines ContentDialog (WinUI: MaxWidth 548).</summary>
+    private const double MaxDialogWidth = 548;
 
     /// <summary>Das Ergebnis; der leere Wert heißt: abgebrochen.</summary>
     public Task<T?> Result => _result.Task;
@@ -23,28 +27,36 @@ public abstract class LibraryDialog<T> : UserControl
     {
         Focusable = true;
         FocusVisualStyle = null;
-        // Aufbau wie ein ContentDialog (ab 0.21.0): Titel und Inhalt oben, Knöpfe in einer abgesetzten Fußzeile.
-        var heading = new TextBlock { Text = title, Style = (Style)Application.Current.FindResource("Subtitle"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 0, 4, 12) };
-        var body = new DockPanel { Margin = new Thickness(20, 24, 20, 16) };
+        // Aufbau wie ein ContentDialog (ab 0.21.1 nach WinUI): Inhaltsbereich (LayerFillColorAlt) mit Titel 20 halbfett und 24 px Rand,
+        // darunter durch eine Linie (CardStroke) getrennt die Knopfzeile auf dem Grund des Dialogs, ebenfalls 24 px Rand, 8 px zwischen den Knöpfen.
+        width = Math.Min(width, MaxDialogWidth);
+        var heading = new TextBlock { Text = title, Style = (Style)Application.Current.FindResource("Subtitle"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
+        var body = new DockPanel { Margin = new Thickness(24) };
         DockPanel.SetDock(heading, Dock.Top);
         DockPanel.SetDock(_tools, Dock.Bottom);
         body.Children.Add(heading);
         body.Children.Add(_tools);
         body.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, PanningMode = PanningMode.VerticalOnly, Focusable = false, Content = _content });
-        var footer = new Border { Padding = new Thickness(20, 16, 20, 16), BorderThickness = new Thickness(0, 1, 0, 0), CornerRadius = new CornerRadius(0, 0, 8, 8), Child = _buttons };
-        footer.SetResourceReference(Border.BackgroundProperty, "SurfaceAlt");
-        footer.SetResourceReference(Border.BorderBrushProperty, "CardStroke");
+        var footer = new Border { Padding = new Thickness(24), Child = _buttons };
+        var layer = new Border { BorderThickness = new Thickness(0, 0, 0, 1), CornerRadius = new CornerRadius(8, 8, 0, 0), Child = body };
+        layer.SetResourceReference(Border.BackgroundProperty, "DialogLayer");
+        layer.SetResourceReference(Border.BorderBrushProperty, "CardStroke");
         var panel = new DockPanel();
         DockPanel.SetDock(footer, Dock.Bottom);
         panel.Children.Add(footer);
-        panel.Children.Add(body);
+        panel.Children.Add(layer);
         var card = new Border { Style = (Style)Application.Current.FindResource("DialogCard"), Width = width, Child = panel };
         // Auf schmalen Fenstern und bei wenig Höhe bleibt der Dialog ganz sichtbar.
         Content = new Grid { Margin = new Thickness(12), Children = { card } };
         card.VerticalAlignment = VerticalAlignment.Center;
         card.HorizontalAlignment = HorizontalAlignment.Center;
         SizeChanged += (_, e) => card.Width = Math.Min(width, Math.Max(100, e.NewSize.Width - 24));
-        Loaded += (_, _) => OnShown();
+        Loaded += (_, _) =>
+        {
+            // Ein einzelner Knopf steht rechts, in der Breite einer von zwei Spalten
+            if (_buttons.Children.Count == 1) { _buttons.Columns = 2; _buttons.FirstColumn = 1; }
+            OnShown();
+        };
     }
 
     public void Cancel() => Finish(default);
@@ -66,16 +78,20 @@ public abstract class LibraryDialog<T> : UserControl
 
     private Button CreateButton(Panel row, string name, string label, Action action, bool isPrimary)
     {
-        var button = new Button { Name = name, Content = label, MinWidth = 150 };
+        var button = new Button { Name = name, Content = label, MinWidth = row == _buttons ? 0 : 150 };
         if (isPrimary) button.Style = (Style)Application.Current.FindResource("Primary");
         button.Click += (_, _) => action();
         RegisterPart(name, button);
-        row.Children.Add(button);
+        if (row != _buttons) row.Children.Add(button);
+        // Reihenfolge nach Microsoft: bestätigend (primär) zuerst, dann weitere, „Abbrechen“ (sicher, schließend) zuletzt
+        else if (isPrimary) row.Children.Insert(0, button);
+        else if (name == "CancelButton" || row.Children.Count == 0 || row.Children[^1] is not Button { Name: "CancelButton" }) row.Children.Add(button);
+        else row.Children.Insert(row.Children.Count - 1, button);
         return button;
     }
 
     protected void AddParagraph(string text)
-        => AddContent(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 0, 4, 8) });
+        => AddContent(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
 
     /// <summary>Macht ein Element über FindName erreichbar.</summary>
     protected void RegisterPart(string name, object element)
@@ -140,10 +156,10 @@ public sealed class NameDialog : LibraryDialog<string>
     public NameDialog(string title, string name, int maxLength, string confirmLabel, Action<string> apply) : base(title, 780)
     {
         _apply = apply;
-        _name = new TextBox { Text = name, MaxLength = maxLength, FontSize = 20, Margin = new Thickness(4, 0, 4, 0) };
+        _name = new TextBox { Text = name, MaxLength = maxLength };
         AutomationProperties.SetName(_name, "Name");
         _name.KeyDown += (_, e) => { if (e.Key == Key.Enter) Confirm(); };
-        _problem = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 8, 4, 8) };
+        _problem = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
         _problem.SetResourceReference(TextBlock.ForegroundProperty, "Problem");
         _name.TextChanged += (_, _) => _problem.Text = "";
         RegisterPart("NameBox", _name);

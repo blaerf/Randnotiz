@@ -250,7 +250,7 @@ internal static class BackupTests
     private static BrowseView Browse(MainWindow win) => (BrowseView)((ContentControl)win.FindName("Host")).Content;
     private static T? DialogOf<T>(MainWindow win) where T : class => win.Editor is null ? Browse(win).Dialogs.Open as T : null;
     private static T Part<T>(MainWindow win, string name) where T : class => Find<T>(Browse(win).Dialogs.Open ?? throw new Exception("Kein Dialog offen"), name);
-    private static string Heading(MainWindow win) => ObjectTests.Descendants<TextBlock>(Browse(win).Dialogs.Open!).First(t => t.FontSize == 24).Text;
+    private static string Heading(MainWindow win) => ObjectTests.Descendants<TextBlock>(Browse(win).Dialogs.Open!).First(t => t.FontSize == 20).Text;
     private static string Tree(FolderStore folders) => string.Join(' ', folders.Tree().Select(x => x.Folder.Name + x.Depth));
 
     private static List<string> Titles(MainWindow win) =>
