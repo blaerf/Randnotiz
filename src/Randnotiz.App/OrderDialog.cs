@@ -45,16 +45,19 @@ public sealed class OrderDialog : LibraryDialog<IReadOnlyList<NoteSummary>>
     }
 
     private DragItem? Pick(Point at)
-        => HoldDrag.FindAt(this, at, e => e is Border { DataContext: NoteSummary note } row && _rows.ContainsValue(row) ? note : null) is { } note
-            ? new DragItem(note, note.Title)
+        => HoldDrag.FindAt(this, at, e => e is Border row && _rows.ContainsValue(row) ? row : null) is { DataContext: NoteSummary note } row
+            ? new DragItem(note, row)
             : null;
 
     private DropSpot? Aim(object payload, Point at)
     {
         if (!HoldDrag.BoundsIn(this, _list).Contains(at)) return null;
         var from = _notes.IndexOf((NoteSummary)payload);
-        if (HoldDrag.GapAt(this, at, _notes.Select((n, i) => (i, (FrameworkElement)_rows[n.Id]))) is not { } gap || !Reorder.Changes(from, gap.Gap)) return null;
-        return new DropSpot(gap.Gap, gap.Line, IsGap: true);
+        var rows = _notes.Select((n, i) => (i, (FrameworkElement)_rows[n.Id])).ToList();
+        var dragged = _rows[((NoteSummary)payload).Id];
+        var height = dragged.ActualHeight + dragged.Margin.Top + dragged.Margin.Bottom;
+        if (HoldDrag.GapAt(this, at, rows, height) is not { } gap || !Reorder.Changes(from, gap.Gap)) return null;
+        return new DropSpot(gap.Gap, gap.Slot, IsGap: true, rows, gap.Gap);
     }
 
     private void DropNote(object payload, object target)

@@ -210,6 +210,7 @@ internal static class BackupTests
         // Ziel lässt sich nicht schreiben
         var writing = win.Backup.BackupToAsync(Path.Combine(dir, "gibt", "es", "nicht.randnotiz"));
         await WaitFor(() => Browse(win).Dialogs.Open is not null);
+        await Settle(); // bis der Dialog aufgebaut ist
         Check(Heading(win) == "Keine Sicherung erstellt", "misslungene Sicherung wird gemeldet");
         pen.Tap(Part<Button>(win, "CancelButton"));
         await writing;

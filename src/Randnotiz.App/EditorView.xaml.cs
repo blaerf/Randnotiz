@@ -286,11 +286,19 @@ public partial class EditorView : UserControl
 
     // --- Seiten ziehen (ab 0.18.0): Seite in der Leiste kurz halten, an die neue Stelle ziehen ---
 
+    /// <summary>Höhe des Eintrags der gezogenen Seite in der Leiste: so viel Platz machen die anderen.</summary>
+    private double _draggedPageHeight;
+
     private DragItem? PickPage(Point at)
     {
-        if (HoldDrag.FindAt(Sidebar, at, e => e is ListBoxItem { DataContext: PageItem item } ? item : null) is not { } item) return null;
-        return new DragItem(item.Page, $"Seite {item.Number}");
+        if (HoldDrag.FindAt(Sidebar, at, e => e as ListBoxItem) is not { DataContext: PageItem item } entry || PageRing(entry) is not { } ring) return null;
+        _draggedPageHeight = entry.ActualHeight;
+        // Die Leiste verwendet Einträge beim Rollen wieder: blass bleibt der Eintrag, der gerade diese Seite zeigt.
+        return new DragItem(item.Page, ring, CurrentSource: () => PageList.ItemContainerGenerator.ContainerFromItem(item) is ListBoxItem shown ? PageRing(shown) : null);
     }
+
+    /// <summary>Das Vorschaubild mit Rahmen in einem Eintrag der Seitenleiste; daraus wird die Miniatur.</summary>
+    private static FrameworkElement? PageRing(ListBoxItem entry) => entry.Template?.FindName("Ring", entry) as FrameworkElement;
 
     /// <summary>Lücke zwischen den sichtbaren Seiten der Leiste; außerhalb der Liste kein Ziel.</summary>
     private DropSpot? AimPage(object payload, Point at)
@@ -302,8 +310,9 @@ public partial class EditorView : UserControl
             .Select(i => (Index: i, Row: PageList.ItemContainerGenerator.ContainerFromIndex(i) as FrameworkElement))
             .Where(r => r.Row is { IsVisible: true })
             .Select(r => (r.Index, r.Row!));
-        if (from < 0 || HoldDrag.GapAt(Sidebar, at, rows) is not { } gap || !Reorder.Changes(from, gap.Gap)) return null;
-        return new DropSpot(gap.Gap, gap.Line, IsGap: true);
+        var visible = rows.ToList();
+        if (from < 0 || HoldDrag.GapAt(Sidebar, at, visible, _draggedPageHeight) is not { } gap || !Reorder.Changes(from, gap.Gap)) return null;
+        return new DropSpot(gap.Gap, gap.Slot, IsGap: true, visible, gap.Gap);
     }
 
     private void DropPage(object payload, object target)

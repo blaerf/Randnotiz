@@ -4,16 +4,21 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace Randnotiz.App;
 
-/// <summary>Was gezogen wird: der Inhalt für den Aufrufer und die Beschriftung, die unter dem Stift oder Finger mitwandert.</summary>
-public sealed record DragItem(object Payload, string Label);
+/// <summary>Was gezogen wird. Aus <paramref name="Source"/> entsteht die Miniatur am Stift (ab 0.19.0); das Element selbst bleibt
+/// blass an seinem Platz. <paramref name="Count"/> über 1: Stapel mit Zahl (mehrere Notizen).
+/// <paramref name="CurrentSource"/>: in Listen, die Einträge wiederverwenden (Seitenleiste), das Element, das den Inhalt gerade zeigt.</summary>
+public sealed record DragItem(object Payload, FrameworkElement Source, int Count = 1, Func<FrameworkElement?>? CurrentSource = null);
 
-/// <summary>Wohin es fallen würde. <paramref name="Area"/> in Koordinaten der Zieh-Fläche.
-/// <paramref name="IsGap"/>: eine Linie zeigt die Einfügestelle; sonst wird das Ziel (ein Ordner) hervorgehoben.</summary>
-public sealed record DropSpot(object Target, Rect Area, bool IsGap);
+/// <summary>Wohin es fallen würde, in Koordinaten der Zieh-Fläche. Ohne <paramref name="IsGap"/>: <paramref name="Area"/> ist das Ziel
+/// (ein Ordner) und wird hervorgehoben. Mit <paramref name="IsGap"/>: <paramref name="Area"/> ist der Platz, an dem der Eintrag landet;
+/// die Einträge in <paramref name="Rows"/> ab der Stelle <paramref name="Gap"/> rücken um seine Höhe nach unten und machen Platz.</summary>
+public sealed record DropSpot(object Target, Rect Area, bool IsGap, IReadOnlyList<(int Index, FrameworkElement Row)>? Rows = null, int Gap = 0);
 
 /// <summary>Ziehen nach kurzem Halten (ab 0.18.0), gleich für Stift, Finger und Maus: Erst wer
 /// <see cref="Randnotiz.Core.PressAndHold.HoldTime"/> lang ruhig hält (wie beim Werkzeugrad), zieht. Ohne Halten bleibt alles wie bisher:
@@ -25,6 +30,10 @@ public sealed class HoldDrag
     private const double EdgeZone = 56;
     /// <summary>Weg je Takt ganz am Rand; weiter innen langsamer.</summary>
     private const double MaxScrollStep = 16;
+    /// <summary>So blass bleibt das Original an seinem Platz, solange seine Miniatur gezogen wird.</summary>
+    private const double DimmedOpacity = 0.35;
+    /// <summary>So lange brauchen die Einträge, um Platz zu machen oder zurückzurücken.</summary>
+    private static readonly TimeSpan MakeRoomTime = TimeSpan.FromMilliseconds(120);
 
     private enum Pointer { None, Mouse, Pen, Touch }
 
@@ -43,6 +52,12 @@ public sealed class HoldDrag
     private DropSpot? _spot;
     private DragAdorner? _adorner;
     private Point _last;
+    /// <summary>Das blasse Original und seine eigene Deckkraft.</summary>
+    private (FrameworkElement Element, double Opacity)? _dimmed;
+    /// <summary>Einträge, die gerade Platz machen, mit ihrem Versatz nach unten.</summary>
+    private readonly Dictionary<FrameworkElement, double> _shifted = [];
+    /// <summary>Lage des Originals beim Greifen; ohne Ziel fliegt die Miniatur dorthin zurück.</summary>
+    private Rect _startBounds;
     /// <summary>Ein Finger hat gezogen; seine nachgereichten Mausmeldungen dürfen nichts auslösen.</summary>
     private bool _swallowFingerMouse;
     /// <summary>Gerade wird die Eingabe von Hand übergeben oder freigegeben: ein Verlust ist dann kein Abbruch.</summary>
@@ -170,7 +185,12 @@ public sealed class HoldDrag
         // Gedrückt wurde bis hierher nur die Zieh-Fläche.
         Update(at);
         var (item, spot) = (_item!, _spot);
-        End(lifted: true);
+        End(lifted: true, spot switch
+        {
+            null => DragAdorner.Flight.Back(_startBounds),
+            { IsGap: true } => DragAdorner.Flight.IntoGap(spot.Area),
+            _ => DragAdorner.Flight.IntoFolder(spot.Area),
+        });
         // Erst wenn WPF das Abheben ganz verarbeitet hat: Das Ablegen baut Listen neu auf, und der Eintrag unter dem Finger
         // muss die nachgebaute Maus des Fingers noch loslassen können. Sonst ginge der nächste Tipp an die alte Fingerstelle.
         if (spot is not null) _root.Dispatcher.BeginInvoke(DispatcherPriority.Input, () => _drop(item.Payload, spot.Target));
@@ -206,11 +226,14 @@ public sealed class HoldDrag
         }
         finally { _releasing = false; }
         if (!IsDragging) return;
+        _startBounds = BoundsIn(_root, item.Source);
         if (AdornerLayer.GetAdornerLayer(_root) is { } layer)
         {
-            _adorner = new DragAdorner(_root, item.Label);
+            // Erst das Bild, dann blass machen: Die Miniatur zeigt das Original in voller Farbe.
+            _adorner = new DragAdorner(_root, Snapshot(item.Source), _startBounds, at, item.Count);
             layer.Add(_adorner);
         }
+        Dim(item.Source);
         Update(at);
         _scrollTimer.Start();
     }
@@ -219,12 +242,85 @@ public sealed class HoldDrag
     {
         _last = at;
         _spot = _aim(_item!.Payload, at);
-        _adorner?.Show(at, _spot);
+        if (_item.CurrentSource?.Invoke() is var current && _item.CurrentSource is not null && current != _dimmed?.Element)
+        {
+            Undim();
+            if (current is not null) Dim(current);
+        }
+        MakeRoom(_spot);
+        _adorner?.Show(at, _spot is { IsGap: false } folder ? folder.Area : null);
+    }
+
+    private void Dim(FrameworkElement element)
+    {
+        _dimmed = (element, element.Opacity);
+        element.Opacity = DimmedOpacity;
+    }
+
+    private void Undim()
+    {
+        if (_dimmed is { } dimmed) dimmed.Element.Opacity = dimmed.Opacity;
+        _dimmed = null;
+    }
+
+    /// <summary>Einträge ab der Lücke rücken um die Höhe des gezogenen Eintrags nach unten, alle anderen zurück an ihren Platz.</summary>
+    private void MakeRoom(DropSpot? spot)
+    {
+        var wanted = new Dictionary<FrameworkElement, double>();
+        if (spot is { IsGap: true, Rows: { } rows })
+            foreach (var (index, row) in rows) wanted[row] = index >= spot.Gap ? spot.Area.Height : 0;
+        foreach (var row in _shifted.Keys.Union(wanted.Keys).ToList())
+        {
+            var y = wanted.GetValueOrDefault(row);
+            if (_shifted.GetValueOrDefault(row) != y) Shift(row, y, animate: true);
+            if (y == 0) _shifted.Remove(row);
+            else _shifted[row] = y;
+        }
+    }
+
+    /// <summary>Beim Ende sofort und ohne Bewegung: Danach baut das Ablegen die Liste ohnehin neu auf.</summary>
+    private void ClearRoom()
+    {
+        foreach (var row in _shifted.Keys) Shift(row, 0, animate: false);
+        _shifted.Clear();
+    }
+
+    private static void Shift(FrameworkElement row, double y, bool animate)
+    {
+        if (row.RenderTransform is not TranslateTransform { IsFrozen: false } move)
+        {
+            move = new TranslateTransform();
+            row.RenderTransform = move;
+        }
+        if (!animate)
+        {
+            move.BeginAnimation(TranslateTransform.YProperty, null);
+            move.Y = y;
+            return;
+        }
+        move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(y, MakeRoomTime) { EasingFunction = new QuadraticEase() });
+    }
+
+    /// <summary>Bild des Elements so, wie es gerade zu sehen ist, scharf in der Auflösung des Bildschirms.</summary>
+    private static BitmapSource Snapshot(FrameworkElement element)
+    {
+        var dpi = VisualTreeHelper.GetDpi(element);
+        var size = element.RenderSize;
+        var bitmap = new RenderTargetBitmap(Math.Max(1, (int)Math.Ceiling(size.Width * dpi.DpiScaleX)), Math.Max(1, (int)Math.Ceiling(size.Height * dpi.DpiScaleY)),
+            dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        // Über einen Pinsel: Direkt gerendert läge das Element um seine Lage im Fenster versetzt im Bild.
+        var drawing = new DrawingVisual();
+        using (var dc = drawing.RenderOpen())
+            dc.DrawRectangle(new VisualBrush(element) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(size));
+        bitmap.Render(drawing);
+        bitmap.Freeze();
+        return bitmap;
     }
 
     /// <param name="lifted">Beim Abheben: Den Finger gibt WPF danach selbst frei. Gäbe ihn die Zieh-Fläche schon jetzt frei,
     /// bliebe die nachgebaute Maus des Fingers gedrückt, und der nächste Stifttipp ginge an die alte Fingerstelle.</param>
-    private void End(bool lifted = false)
+    /// <param name="flight">Wohin die Miniatur zum Schluss fliegt; ohne Angabe verschwindet sie sofort (Abbruch).</param>
+    private void End(bool lifted = false, DragAdorner.Flight? flight = null)
     {
         _releasing = true;
         try
@@ -234,7 +330,14 @@ public sealed class HoldDrag
             if (Mouse.Captured == _root) Mouse.Capture(null);
         }
         finally { _releasing = false; }
-        if (_adorner is not null) AdornerLayer.GetAdornerLayer(_root)?.Remove(_adorner);
+        ClearRoom();
+        Undim();
+        if (_adorner is { } adorner)
+        {
+            var layer = AdornerLayer.GetAdornerLayer(_root);
+            if (flight is null) layer?.Remove(adorner);
+            else adorner.FlyAway(flight, () => layer?.Remove(adorner));
+        }
         Reset();
     }
 
@@ -308,69 +411,147 @@ public sealed class HoldDrag
         return null;
     }
 
-    /// <summary>Lücke zwischen den Einträgen einer senkrechten Liste, über der die Stelle liegt, und die Linie dafür.
-    /// <paramref name="rows"/>: die sichtbaren Einträge mit ihrer Stelle in der ganzen Liste, von oben nach unten.</summary>
-    public static (int Gap, Rect Line)? GapAt(FrameworkElement root, Point at, IEnumerable<(int Index, FrameworkElement Row)> rows)
+    /// <summary>Lücke zwischen den Einträgen einer senkrechten Liste, über der die Stelle liegt, und der Platz, den der gezogene Eintrag
+    /// (Höhe <paramref name="height"/>) dort einnimmt. <paramref name="rows"/>: die sichtbaren Einträge mit ihrer Stelle in der ganzen Liste,
+    /// von oben nach unten. Gerechnet wird mit den Plätzen ohne das Platzmachen, sonst spränge die Lücke hin und her.</summary>
+    public static (int Gap, Rect Slot)? GapAt(FrameworkElement root, Point at, IEnumerable<(int Index, FrameworkElement Row)> rows, double height)
     {
-        const double LineThickness = 4;
         (int Index, Rect Bounds)? last = null;
         foreach (var (index, row) in rows)
         {
             var bounds = BoundsIn(root, row);
-            if (at.Y < bounds.Top + bounds.Height / 2)
-                return (index, new Rect(bounds.Left, bounds.Top - LineThickness / 2, bounds.Width, LineThickness));
+            if (row.RenderTransform is TranslateTransform move) bounds.Offset(0, -move.Y);
+            if (at.Y < bounds.Top + bounds.Height / 2) return (index, new Rect(bounds.Left, bounds.Top, bounds.Width, height));
             last = (index, bounds);
         }
         if (last is not { } end) return null;
-        return (end.Index + 1, new Rect(end.Bounds.Left, end.Bounds.Bottom - LineThickness / 2, end.Bounds.Width, LineThickness));
+        return (end.Index + 1, new Rect(end.Bounds.Left, end.Bounds.Bottom, end.Bounds.Width, height));
     }
 }
 
-/// <summary>Zeichnet beim Ziehen das Ziel (Rahmen oder Einfügelinie) und die Beschriftung unter dem Stift. Nimmt keine Eingabe an.</summary>
+/// <summary>Zeichnet beim Ziehen die Miniatur am Stift (ab 0.19.0) und den hervorgehobenen Zielordner. Nimmt keine Eingabe an.
+/// Nach dem Loslassen fliegt die Miniatur kurz in den Ordner, an ihren neuen Platz oder ohne Ziel zurück.</summary>
 internal sealed class DragAdorner : Adorner
 {
-    private readonly string _label;
-    private readonly Brush _accent = (Brush)Application.Current.FindResource("Accent");
-    private readonly Brush _soft = (Brush)Application.Current.FindResource("AccentSoft");
-    private Point _at;
-    private DropSpot? _spot;
+    /// <summary>Verkleinerung der Miniatur: rund 220 DIP breit, aber nicht kleiner als 45 % und nicht größer als 75 %.</summary>
+    private const double TargetWidth = 220, MinScale = 0.45, MaxScale = 0.75;
+    private const double Opacity0 = 0.85;
+    private static readonly TimeSpan FlightTime = TimeSpan.FromMilliseconds(200);
 
-    public DragAdorner(UIElement adorned, string label) : base(adorned)
+    /// <summary>Ziel des Schlussflugs: Endlage und Deckkraft am Ende.</summary>
+    public sealed record Flight(Rect To, double EndOpacity)
     {
-        _label = label;
-        IsHitTestVisible = false;
+        /// <summary>In den Ordner: schrumpft auf seine Mitte zusammen.</summary>
+        public static Flight IntoFolder(Rect folder) => new(new Rect(folder.X + folder.Width / 2 - 8, folder.Y + folder.Height / 2 - 6, 16, 12), 0);
+        /// <summary>An den neuen Platz: wächst auf volle Größe an der Lücke und verblasst.</summary>
+        public static Flight IntoGap(Rect slot) => new(slot, 0.2);
+        /// <summary>Ohne Ziel: zurück auf das Original.</summary>
+        public static Flight Back(Rect original) => new(original, 0);
     }
 
-    public void Show(Point at, DropSpot? spot)
+    private readonly BitmapSource _picture;
+    private readonly Size _size;
+    private readonly Vector _grab;
+    private readonly double _scale;
+    private readonly int _count;
+    private readonly Brush _accent = (Brush)Application.Current.FindResource("Accent");
+    private readonly Brush _soft = (Brush)Application.Current.FindResource("AccentSoft");
+    private readonly Brush _line = (Brush)Application.Current.FindResource("Line");
+    private Point _at;
+    private Rect? _folder;
+    private (Rect From, Flight Flight, DateTime Start)? _flying;
+
+    /// <param name="original">Lage des Originals; <paramref name="at"/>: wo es gegriffen wurde. Diese Stelle bleibt unter dem Stift.</param>
+    public DragAdorner(UIElement adorned, BitmapSource picture, Rect original, Point at, int count) : base(adorned)
     {
-        (_at, _spot) = (at, spot);
+        IsHitTestVisible = false;
+        (_picture, _size, _count, _at) = (picture, original.Size, count, at);
+        _grab = at - original.TopLeft;
+        _scale = Math.Clamp(TargetWidth / Math.Max(1, original.Width), MinScale, MaxScale);
+    }
+
+    public void Show(Point at, Rect? folder)
+    {
+        (_at, _folder) = (at, folder);
+        InvalidateVisual();
+    }
+
+    /// <summary>Lage der Miniatur am Stift.</summary>
+    private Rect Mini => new(_at - _grab * _scale, new Size(_size.Width * _scale, _size.Height * _scale));
+
+    public void FlyAway(Flight flight, Action done)
+    {
+        _flying = (Mini, flight, DateTime.Now);
+        _folder = null;
+        var timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(15) };
+        timer.Tick += (_, _) =>
+        {
+            InvalidateVisual();
+            if (DateTime.Now - _flying.Value.Start < FlightTime) return;
+            timer.Stop();
+            done();
+        };
+        timer.Start();
         InvalidateVisual();
     }
 
     protected override void OnRender(DrawingContext dc)
     {
-        if (_spot is { } spot)
+        if (_folder is { } folder)
         {
-            if (spot.IsGap) dc.DrawRoundedRectangle(_accent, null, spot.Area, 2, 2);
-            else
-            {
-                var soft = _soft.CloneCurrentValue();
-                soft.Opacity = 0.6;
-                dc.DrawRoundedRectangle(soft, new Pen(_accent, 3), spot.Area, 8, 8);
-            }
+            var soft = _soft.CloneCurrentValue();
+            soft.Opacity = 0.6;
+            dc.DrawRoundedRectangle(soft, new Pen(_accent, 3), folder, 8, 8);
         }
 
-        var text = new FormattedText(_label, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), 18,
-            Brushes.Black, VisualTreeHelper.GetDpi(this).PixelsPerDip) { MaxTextWidth = 320, MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis };
-        var size = new Size(text.Width + 28, text.Height + 16);
-        // Rechts unter dem Stift, damit Hand und Stift die Beschriftung nicht verdecken; am Rand der Fläche zurückgeschoben.
-        var area = ((FrameworkElement)AdornedElement).RenderSize;
-        var x = Math.Max(0, Math.Min(_at.X + 20, area.Width - size.Width));
-        var y = Math.Max(0, Math.Min(_at.Y + 16, area.Height - size.Height));
-        var box = new Rect(new Point(x, y), size);
-        dc.PushOpacity(_spot is null ? 0.7 : 0.95);
-        dc.DrawRoundedRectangle(Brushes.White, new Pen(_accent, 2), box, 8, 8);
-        dc.DrawText(text, new Point(x + 14, y + 8));
+        var box = Mini;
+        var opacity = Opacity0;
+        if (_flying is { } flying)
+        {
+            var t = Math.Clamp((DateTime.Now - flying.Start).TotalMilliseconds / FlightTime.TotalMilliseconds, 0, 1);
+            var eased = 1 - (1 - t) * (1 - t); // schnell los, sanft an
+            var (from, to) = (flying.From, flying.Flight.To);
+            box = new Rect(from.X + (to.X - from.X) * eased, from.Y + (to.Y - from.Y) * eased,
+                from.Width + (to.Width - from.Width) * eased, from.Height + (to.Height - from.Height) * eased);
+            opacity = Opacity0 + (flying.Flight.EndOpacity - Opacity0) * eased;
+        }
+        if (box.Width < 1 || box.Height < 1) return;
+
+        dc.PushOpacity(opacity);
+        // Weicher Schatten: einige durchscheinende Flächen, nach unten versetzt
+        for (var i = 3; i >= 1; i--)
+        {
+            var shadow = box;
+            shadow.Inflate(i * 2, i * 2);
+            shadow.Offset(0, 4);
+            dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(18, 0, 0, 0)), null, shadow, 10, 10);
+        }
+        // Mehrere Notizen: zwei Karten dahinter
+        if (_count > 1)
+            foreach (var offset in new[] { 10.0, 5.0 })
+            {
+                var back = box;
+                back.Offset(offset, offset);
+                dc.DrawRoundedRectangle(Brushes.White, new Pen(_line, 1.5), back, 8, 8);
+            }
+        dc.PushClip(new RectangleGeometry(box, 8, 8));
+        dc.DrawRectangle(Brushes.White, null, box);
+        dc.DrawImage(_picture, box);
         dc.Pop();
+        dc.DrawRoundedRectangle(null, new Pen(_accent, 2), box, 8, 8);
+        if (_count > 1) DrawBadge(dc, box);
+        dc.Pop();
+    }
+
+    /// <summary>Zahl der gezogenen Notizen in einem grünen Kreis an der rechten oberen Ecke.</summary>
+    private void DrawBadge(DrawingContext dc, Rect box)
+    {
+        var text = new FormattedText(_count.ToString(CultureInfo.CurrentCulture), CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+            new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), 17, Brushes.White,
+            VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        var radius = Math.Max(15, text.Width / 2 + 8);
+        var center = new Point(box.Right, box.Top);
+        dc.DrawEllipse(_accent, new Pen(Brushes.White, 2), center, radius, 15);
+        dc.DrawText(text, new Point(center.X - text.Width / 2, center.Y - text.Height / 2));
     }
 }

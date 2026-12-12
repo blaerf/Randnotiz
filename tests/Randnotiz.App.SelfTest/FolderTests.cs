@@ -88,7 +88,12 @@ internal static class FolderTests
             await win.CloseEditorAsync();
             await Settle();
         }
-        await HoldAndDrag(pen, ByName(win, "Skript"), FolderItem(win, "Archiv"), beforeUp: () => ShotWhileDragging(win, "8b-verschieben"));
+        await HoldAndDrag(pen, ByName(win, "Skript"), FolderItem(win, "Archiv"), beforeUp: () =>
+        {
+            Check(SeenOpacity(ByName(win, "Skript")) < 0.5, "gezogene Karte bleibt blass an ihrem Platz");
+            ShotWhileDragging(win, "8b-verschieben");
+        });
+        Check(SeenOpacity(ByName(win, "Skript")) == 1, "nach dem Ablegen: Karte wieder voll sichtbar");
         Check(folders().PathOf(folders().FolderOf(old.Id)) == "Archiv" && win.Editor is null, "Halten und auf Archiv ziehen: Notiz verschoben, nicht geöffnet");
         Check(Notice(win) == "„Skript“ liegt jetzt in „Archiv“.", "Hinweis nennt das Ziel: " + Notice(win));
         Check(Titles(win).SequenceEqual(["Skript", "Analysis"]) || Titles(win).Order().SequenceEqual(["Analysis", "Skript"]), "Alle Notizen zeigt sie weiter");
@@ -204,6 +209,22 @@ internal static class FolderTests
             await Settle();
             Check(Titles(win).SequenceEqual(["Geometrie"]), "Stift: wieder in Archiv");
         }
+
+        // Mehrere gewählte Notizen zusammen ziehen (Stapel mit Zahl), danach Analysis zurück nach Mathe
+        OpenAll(win, pen);
+        await Settle();
+        pen.Tap(Find<Button>(win.Library!, "SelectButton"));
+        await Settle();
+        pen.Tap(ByName(win, "Geometrie, nicht ausgewählt"));
+        pen.Tap(ByName(win, "Analysis, nicht ausgewählt"));
+        await Settle();
+        await HoldAndDrag(pen, ByName(win, "Analysis, ausgewählt"), FolderItem(win, "Studium"), beforeUp: () => ShotWhileDragging(win, "8c-mehrere"));
+        Check(Notice(win) == "2 Notizen liegen jetzt in „Studium“.", "zwei gewählte Notizen zusammen verschoben: " + Notice(win));
+        pen.Tap(Find<Button>(win.Library!, "StopSelectingButton"));
+        await Settle();
+        await HoldAndDrag(pen, ByName(win, "Geometrie"), FolderItem(win, "Archiv"));
+        await HoldAndDrag(pen, ByName(win, "Analysis"), FolderItem(win, "Mathe"));
+        Check(folders().PathOf(folders().FolderOf(noteInMath)) == "Archiv › Studium › Mathe", "einzeln zurückgezogen");
         await FolderMenu(win, pen, "Studium", "Rename");
         await Type(win, pen, "Uni");
         await Confirm(win, pen);

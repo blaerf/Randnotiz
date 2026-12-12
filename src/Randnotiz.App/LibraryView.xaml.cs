@@ -253,6 +253,9 @@ public partial class LibraryView : UserControl
         return [.. _selected.Select(id => notes[id])];
     }
 
+    /// <summary>Die ganze Karte bzw. Zeile der Notiz, zu der das Element gehört (für die Miniatur beim Ziehen).</summary>
+    public FrameworkElement? NoteContainerOf(DependencyObject element) => Notes.ContainerFromElement(element) as FrameworkElement;
+
     /// <summary>Kennung des Unterordners, zu dessen Knopf das Element gehört.</summary>
     public Guid? SubfolderOf(DependencyObject element)
         => element is Button { DataContext: Guid id } button && button.Parent == Subfolders ? id : null;

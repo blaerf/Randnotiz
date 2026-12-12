@@ -345,7 +345,11 @@ public static class Program
             pen.Move(a + (b - a) * i / Steps);
             await Task.Delay(15);
         }
-        beforeUp?.Invoke();
+        if (beforeUp is not null)
+        {
+            await Task.Delay(200); // bis die Einträge Platz gemacht haben (120 ms)
+            beforeUp();
+        }
         pen.Up(b);
         pen.LeaveRange();
         await Settle();
@@ -382,6 +386,15 @@ public static class Program
         var frame = (FrameworkElement)VisualTreeHelper.GetChild(w, 0);
         Check(ObjectTests.Descendants<System.Windows.Documents.Adorner>(frame).Any(a => a.GetType().Name == "DragAdorner"), name + ": Ziehen ist zu sehen");
         Shot(frame, name);
+    }
+
+    /// <summary>Deckkraft, wie sie zu sehen ist: das Element mit allen Vorfahren.</summary>
+    internal static double SeenOpacity(DependencyObject element)
+    {
+        var opacity = 1.0;
+        for (var current = element; current is not null; current = VisualTreeHelper.GetParent(current))
+            if (current is UIElement ui) opacity *= ui.Opacity;
+        return opacity;
     }
 
     internal static void Shot(FrameworkElement root, string name)

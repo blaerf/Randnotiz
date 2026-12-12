@@ -125,10 +125,12 @@ public partial class BrowseView : UserControl
     private DragItem? PickToDrag(Point at)
     {
         if (_folders.Error is not null) return null; // eine unlesbare Ordnerdatei wird nicht überschrieben
-        if (HoldDrag.FindValueAt(Main, at, FolderOf) is { } folderId && _folders.Find(folderId) is { } folder)
-            return new DragItem(new DraggedFolder(folderId), "Ordner „" + folder.Name + "“");
-        if (!ShowsLibrary || HoldDrag.FindAt(Main, at, Library.NotesToDrag) is not { } notes) return null;
-        return new DragItem(new DraggedNotes(notes), notes.Count == 1 ? notes[0].Title : $"{notes.Count} Notizen");
+        if (HoldDrag.FindAt(Main, at, e => FolderOf(e) is not null ? (FrameworkElement)e : null) is { } folderElement
+            && FolderOf(folderElement) is { } folderId && _folders.Find(folderId) is not null)
+            return new DragItem(new DraggedFolder(folderId), folderElement);
+        if (!ShowsLibrary || HoldDrag.FindAt(Main, at, Library.NotesToDrag) is not { } notes
+            || HoldDrag.FindAt(Main, at, Library.NoteContainerOf) is not { } card) return null;
+        return new DragItem(new DraggedNotes(notes), card, notes.Count);
     }
 
     private DropSpot? AimDrop(object payload, Point at)

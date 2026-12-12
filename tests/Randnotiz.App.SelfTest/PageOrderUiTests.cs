@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Randnotiz.App;
 using Randnotiz.Core;
 using Randnotiz.Core.Tests;
@@ -45,8 +46,20 @@ internal static class PageOrderUiTests
 
         // Die Bildseite (Seite 3) wandert; lange Wege rollen die Liste mit
         var picture = editor.Note.Pages[2];
-        await DragPage(pen, editor, 2, 1);
+        await DragPage(pen, editor, 2, 1, beforeUp: () =>
+        {
+            // Ab 0.19.0: Miniatur am Stift, Original blass, ab der Lücke rücken die Seiten um einen Eintrag nach unten
+            var list = Find<ListBox>(editor, "PageList");
+            double Moved(int i) => list.ItemContainerGenerator.ContainerFromIndex(i) is ListBoxItem { RenderTransform: TranslateTransform t } ? t.Y : 0;
+            var entry = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(2);
+            Check(Moved(0) == 0 && Moved(1) > entry.ActualHeight * 0.9 && Moved(2) > entry.ActualHeight * 0.9,
+                $"Seiten ab der Lücke machen Platz ({Moved(0):0}, {Moved(1):0}, {Moved(2):0} DIP, Eintrag {entry.ActualHeight:0})");
+            Check(SeenOpacity((FrameworkElement)entry.Template.FindName("Ring", entry)) < 0.5, "gezogene Seite bleibt blass an ihrem Platz");
+            ShotWhileDragging(win, "seiten-2b-platz");
+        });
         CheckShown(editor, picture, 1, "eine Stelle nach oben");
+        Check(Enumerable.Range(0, 6).All(i => Find<ListBox>(editor, "PageList").ItemContainerGenerator.ContainerFromIndex(i) is not ListBoxItem item
+            || (item.RenderTransform is not TranslateTransform t || t.Y == 0) && SeenOpacity(item) == 1), "nach dem Ablegen: alle Seiten an ihrem Platz, keine blass");
         await DragPage(pen, editor, 1, 6, beforeUp: () => ShotWhileDragging(win, "seiten-2a-ziehen"));
         CheckShown(editor, picture, 5, "ans Ende (Liste rollt mit)");
         await WaitFor(() => editor.BackgroundReady);
@@ -291,10 +304,12 @@ internal static class PageOrderUiTests
             var targetIndex = Math.Min(gap, count - 1);
             if (list.ItemContainerGenerator.ContainerFromIndex(targetIndex) is ListBoxItem target && target.IsVisible)
             {
-                var top = target.TransformToAncestor(list).Transform(new Point(0, 0)).Y;
+                // Ab 0.19.0 rücken Seiten beim Ziehen nach unten: gezielt wird auf ihren eigentlichen Platz, also in die Lücke.
+                var moved = target.RenderTransform is TranslateTransform t ? t.Y : 0;
+                var top = target.TransformToAncestor(list).Transform(new Point(0, 0)).Y - moved;
                 if (top >= 0 && top + target.ActualHeight <= list.ActualHeight)
                 {
-                    b = pen.Position(target, new Point(target.ActualWidth / 2, gap < count ? 12 : target.ActualHeight - 12));
+                    b = pen.Position(target, new Point(target.ActualWidth / 2, (gap < count ? 12 : target.ActualHeight - 12) - moved));
                     break;
                 }
             }
@@ -309,7 +324,11 @@ internal static class PageOrderUiTests
             pen.Move(current + (b - current) * i / Steps);
             await Task.Delay(15);
         }
-        beforeUp?.Invoke();
+        if (beforeUp is not null)
+        {
+            await Task.Delay(200); // bis die Einträge Platz gemacht haben (120 ms)
+            beforeUp();
+        }
         pen.Up(b);
         pen.LeaveRange();
         await Settle();
