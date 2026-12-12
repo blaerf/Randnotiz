@@ -2,6 +2,14 @@
 
 Jede Version hat einen Abschnitt. Die Pipeline übernimmt ihn als Text des Releases.
 
+## 0.19.0
+
+- Ziehen sieht aus wie gewohnt: Nach kurzem Halten wird der Eintrag zur Miniatur, die am Stift oder Finger hängt. Das Original bleibt blass an seinem Platz
+- Mehrere gewählte Notizen erscheinen als kleiner Stapel mit ihrer Zahl
+- Seitenleiste und Reihenfolge beim PDF-Export: Die anderen Einträge machen Platz, statt dass eine Linie die Einfügestelle zeigt
+- Beim Ablegen schrumpft die Miniatur in den Ordner oder gleitet an ihren Platz; ohne Ziel fliegt sie zurück
+- Bedienung und Dateiformat unverändert
+
 ## 0.18.0
 
 - Verschieben per Ziehen: Eintrag kurz halten (Stift, Finger oder Maus), dann ziehen und loslassen. Ohne Halten tippt und rollt alles wie bisher
