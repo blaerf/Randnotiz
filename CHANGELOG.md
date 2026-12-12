@@ -2,6 +2,17 @@
 
 Jede Version hat einen Abschnitt. Die Pipeline übernimmt ihn als Text des Releases.
 
+## 0.21.1
+
+- Aussehen gegen die offizielle Microsoft-Dokumentation und die WinUI-3-Standardstile geprüft und angeglichen
+- Knöpfe sehen nicht mehr aus wie Eingabefelder: feiner WinUI-Rand statt kräftiger Unterkante; nur Eingabefelder haben die Unterkante
+- Gewähltes Werkzeug, Kacheln/Liste und die Wahl in den Einstellungen sind blau gefüllt wie Umschaltknöpfe in Windows
+- Navigation: gewählter Eintrag zart hinterlegt mit blauem Strich, normale Schrift
+- Dialoge wie in Windows: bestätigender Knopf links, „Abbrechen“ rechts, gleich breit, höchstens 548 px breit
+- Schalter, Schieberegler, Bildlaufleisten, Menüs, Hinweisleisten und QuickInfos in den WinUI-Maßen; Farben exakt nach WinUI
+- Schriftgrößen nach der Typskala von Windows (Titel 28, Untertitel 20); Symbole 16 bzw. 20 px
+- Bedienung, Knopfgröße (48 px) und Dateiformat unverändert
+
 ## 0.21.0
 
 - Neues Aussehen im Fluent-Design von Windows 11 (nach dem Mockup in docs/design): ruhigere Flächen, feine Ränder, 4 px und 8 px Ecken, Schrift Segoe UI Variable
