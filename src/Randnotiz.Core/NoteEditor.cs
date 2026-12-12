@@ -4,16 +4,18 @@ namespace Randnotiz.Core;
 
 /// <summary>Bearbeitet eine geöffnete Notiz und führt die Undo-Liste. Undo betrifft Striche, Objekte,
 /// das Umsortieren und das Duplizieren von Seiten. Radieren, Verschieben, Einfügen und jeder Seitenknopf sind je ein Schritt.
-/// Schritte merken sich Seiten über ihre Id, nie über die Position: Umsortieren ändert daran nichts.</summary>
+/// Schritte merken sich Seiten über ihre Id, nie über die Position: Umsortieren ändert daran nichts.
+/// Ab 0.20.0 holt Redo („Wiederholen“) zurückgenommene Schritte in umgekehrter Reihenfolge wieder; jede neue Änderung leert diese Liste.</summary>
 public sealed class NoteEditor(Note note)
 {
     private const int MaxUndo = 300;
 
-    /// <summary>Ein Schritt der Undo-Liste. Undo stellt den Zustand davor her und liefert die Seite, die danach zu sehen sein soll.
-    /// Die Liste wird nur von hinten abgebaut; jeder Schritt findet daher die Seiten vor, die es bei ihm gab.</summary>
+    /// <summary>Ein Schritt der Undo- oder Redo-Liste. Apply stellt den gemerkten Zustand her und liefert die Seite, die danach zu sehen sein soll,
+    /// sowie den Gegenschritt, der genau das wieder aufhebt (für die jeweils andere Liste).
+    /// Die Listen werden nur von hinten abgebaut; jeder Schritt findet daher die Seiten vor, die es bei ihm gab.</summary>
     private abstract record UndoStep
     {
-        public abstract NotePage Undo(Note note);
+        public abstract (NotePage Page, UndoStep Reverse) Apply(Note note);
 
         /// <summary>Der Schritt, nachdem die Seite removed die Notiz verlassen hat (Papierkorb); null: Schritt entfällt.
         /// order: Seitenfolge, bevor sie entfernt wurde.</summary>
@@ -23,12 +25,13 @@ public sealed class NoteEditor(Note note)
     /// <summary>Striche und Objekte einer Seite vor einer Änderung.</summary>
     private sealed record ContentStep(Guid PageId, ImmutableArray<InkStroke> Strokes, ImmutableArray<PageObject> Objects) : UndoStep
     {
-        public override NotePage Undo(Note note)
+        public override (NotePage Page, UndoStep Reverse) Apply(Note note)
         {
             var page = PageById(note, PageId);
+            var reverse = new ContentStep(PageId, page.Strokes, page.Objects);
             page.Strokes = Strokes;
             page.Objects = Objects;
-            return page;
+            return (page, reverse);
         }
 
         public override UndoStep? WithoutPage(Guid removed, IReadOnlyList<Guid> order) => PageId == removed ? null : this;
@@ -38,13 +41,15 @@ public sealed class NoteEditor(Note note)
     /// Zurück geht sie wieder hinter diese Seite, damit später eingefügte Seiten ihren Platz behalten.</summary>
     private sealed record MoveStep(Guid PageId, Guid? PreviousPageId) : UndoStep
     {
-        public override NotePage Undo(Note note)
+        public override (NotePage Page, UndoStep Reverse) Apply(Note note)
         {
             var page = PageById(note, PageId);
+            var index = note.Pages.IndexOf(page);
+            var reverse = new MoveStep(PageId, index > 0 ? note.Pages[index - 1].Id : null);
             note.Pages.Remove(page);
             var previous = PreviousPageId is { } id ? note.Pages.FindIndex(p => p.Id == id) : -1;
             note.Pages.Insert(previous + 1, page);
-            return page;
+            return (page, reverse);
         }
 
         /// <summary>Stand die Seite hinter der entfernten, gilt jetzt die nächste Seite davor, die noch da ist.</summary>
@@ -60,10 +65,11 @@ public sealed class NoteEditor(Note note)
     /// <summary>Eine Seite wurde dupliziert. Zurück wird genau die Kopie entfernt, nie das Original oder eine andere Seite.</summary>
     private sealed record DuplicateStep(Guid OriginalId, Guid CopyId) : UndoStep
     {
-        public override NotePage Undo(Note note)
+        public override (NotePage Page, UndoStep Reverse) Apply(Note note)
         {
-            note.Pages.Remove(PageById(note, CopyId));
-            return PageById(note, OriginalId);
+            var copy = PageById(note, CopyId);
+            note.Pages.Remove(copy);
+            return (PageById(note, OriginalId), new CopyBackStep(OriginalId, copy));
         }
 
         /// <summary>Ohne Original oder ohne Kopie entfällt der Schritt: Er würde sonst eine Seite ohne Papierkorb entfernen.</summary>
@@ -71,9 +77,24 @@ public sealed class NoteEditor(Note note)
             => OriginalId == removed || CopyId == removed ? null : this;
     }
 
+    /// <summary>Gegenschritt zum Zurücknehmen einer Kopie (nur in der Redo-Liste): Dieselbe Kopie kommt wieder direkt hinter das Original.</summary>
+    private sealed record CopyBackStep(Guid OriginalId, NotePage Copy) : UndoStep
+    {
+        public override (NotePage Page, UndoStep Reverse) Apply(Note note)
+        {
+            var original = note.Pages.FindIndex(p => p.Id == OriginalId);
+            note.Pages.Insert(original + 1, Copy);
+            return (Copy, new DuplicateStep(OriginalId, Copy.Id));
+        }
+
+        public override UndoStep? WithoutPage(Guid removed, IReadOnlyList<Guid> order) => OriginalId == removed ? null : this;
+    }
+
     private static NotePage PageById(Note note, Guid id) => note.Pages.First(p => p.Id == id);
 
     private readonly LinkedList<UndoStep> _undo = new();
+    /// <summary>Zurückgenommene Schritte, der zuletzt zurückgenommene hinten.</summary>
+    private readonly LinkedList<UndoStep> _redo = new();
     private (NotePage Page, ImmutableArray<InkStroke> Before)? _erase;
     private MoveSession? _move;
 
@@ -82,6 +103,7 @@ public sealed class NoteEditor(Note note)
 
     public Note Note { get; } = note;
     public bool CanUndo => _undo.Count > 0;
+    public bool CanRedo => _redo.Count > 0;
 
     /// <summary>Wird bei jeder Änderung ausgelöst; null heißt: nur Metadaten/Seitenliste.</summary>
     public event Action<NotePage?>? Changed;
@@ -255,14 +277,26 @@ public sealed class NoteEditor(Note note)
     }
 
     /// <summary>Macht den letzten Schritt rückgängig und liefert die betroffene Seite.</summary>
-    public NotePage? Undo()
+    public NotePage? Undo() => Step(from: _undo, to: _redo);
+
+    /// <summary>Holt den zuletzt zurückgenommenen Schritt wieder (ab 0.20.0) und liefert die betroffene Seite.</summary>
+    public NotePage? Redo() => Step(from: _redo, to: _undo);
+
+    /// <summary>Nimmt den letzten Schritt aus einer Liste, wendet ihn an und legt seinen Gegenschritt in die andere.</summary>
+    private NotePage? Step(LinkedList<UndoStep> from, LinkedList<UndoStep> to)
     {
         EndGestures();
-        if (_undo.Last is not { } last) return null;
-        _undo.RemoveLast();
-        var page = last.Value.Undo(Note);
+        if (from.Last is not { } last) return null;
+        from.RemoveLast();
+        var (page, reverse) = last.Value.Apply(Note);
+        to.AddLast(reverse);
+        if (to.Count > MaxUndo) to.RemoveFirst();
         if (last.Value is ContentStep) Touch(page);
-        else PagesTouched();
+        else
+        {
+            if (last.Value is CopyBackStep) Changed?.Invoke(page); // die Kopie braucht wieder ihre Strichdatei
+            PagesTouched();
+        }
         return page;
     }
 
@@ -326,15 +360,21 @@ public sealed class NoteEditor(Note note)
         var order = Note.Pages.Select(p => p.Id).ToList();
         Note.Pages.RemoveAt(index);
         if (replacement is not null) Note.Pages.Insert(index, replacement);
-        for (var node = _undo.First; node is not null;)
-        {
-            var next = node.Next;
-            if (node.Value.WithoutPage(page.Id, order) is { } kept) node.Value = kept;
-            else _undo.Remove(node);
-            node = next;
-        }
+        DropStepsOf(_undo, page.Id, order);
+        DropStepsOf(_redo, page.Id, order);
         if (replacement is not null) Changed?.Invoke(replacement);
         PagesTouched();
+    }
+
+    private static void DropStepsOf(LinkedList<UndoStep> steps, Guid removed, IReadOnlyList<Guid> order)
+    {
+        for (var node = steps.First; node is not null;)
+        {
+            var next = node.Next;
+            if (node.Value.WithoutPage(removed, order) is { } kept) node.Value = kept;
+            else steps.Remove(node);
+            node = next;
+        }
     }
 
     public void Rename(string title)
@@ -347,8 +387,10 @@ public sealed class NoteEditor(Note note)
 
     private void PushUndo(NotePage page) => PushUndo(new ContentStep(page.Id, page.Strokes, page.Objects));
 
+    /// <summary>Eine neue Änderung: Was zurückgenommen war, lässt sich danach nicht mehr wiederholen.</summary>
     private void PushUndo(UndoStep step)
     {
+        _redo.Clear();
         _undo.AddLast(step);
         if (_undo.Count > MaxUndo) _undo.RemoveFirst();
     }
