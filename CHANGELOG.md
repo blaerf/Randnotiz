@@ -2,6 +2,16 @@
 
 Jede Version hat einen Abschnitt. Die Pipeline übernimmt ihn als Text des Releases.
 
+## 0.20.0
+
+- Neu zum Ausprobieren: Werkzeugrad statt Werkzeugleiste. Einstellungen › Bedienung › „Werkzeugrad“. Ab der nächsten geöffneten Notiz gibt es keine Werkzeugzeile mehr; Werkzeuge, Farben und Stärken stecken im Rad
+- Das Rad öffnet der Werkzeugknopf unten rechts (zeigt Werkzeug und Farbe), ein langer Druck mit der Stiftspitze oder ein Rechtsklick. In der normalen Ansicht hat es acht Werkzeuge, dazu „Bewegen“ und „Objekte“
+- Titelzeile, Hinweisleisten für Auswählen und Objekte sowie der Whiteboard Mode bleiben, wie sie sind
+- Wiederholen: holt zurückgenommene Schritte wieder (Leiste, Werkzeugblock, Rad, Strg+Y oder Strg+Umschalt+Z)
+- Rückgängig und Wiederholen stehen jetzt auch im Werkzeugrad, im Whiteboard Mode also ohne Tastatur
+- In der Werkzeugleiste sind Rückgängig und Wiederholen Symbolknöpfe
+- Startwert bleibt die Werkzeugleiste; Dateiformat der Notizen unverändert
+
 ## 0.19.0
 
 - Ziehen sieht aus wie gewohnt: Nach kurzem Halten wird der Eintrag zur Miniatur, die am Stift oder Finger hängt. Das Original bleibt blass an seinem Platz
