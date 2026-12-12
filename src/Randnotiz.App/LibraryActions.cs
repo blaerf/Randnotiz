@@ -18,16 +18,16 @@ public sealed class LibraryActions(NoteStore notes, FolderStore folders, Trash t
     public async Task CreateFolderAsync(Guid? parentId)
     {
         if (await CheckUsableAsync() is false) return;
-        var title = parentId is null ? "Neuer Ordner" : $"Neuer Unterordner in „{folders.Find(parentId)?.Name}“";
+        var title = parentId is null ? "Neues Notizbuch" : $"Neues Notizbuch in „{folders.Find(parentId)?.Name}“";
         await ShowAsync(new NameDialog(title, "", FolderStore.MaxNameLength, "Anlegen", name => folders.Create(name, parentId)));
     }
 
     public async Task FolderMenuAsync(Guid id)
     {
         if (await CheckUsableAsync() is false || folders.Find(id) is not { } folder) return;
-        var choice = await ShowAsync(new ActionDialog($"Ordner „{folder.Name}“",
+        var choice = await ShowAsync(new ActionDialog($"Notizbuch „{folder.Name}“",
         [
-            new("NewSubfolder", "Neuer Unterordner", "IconPlus"),
+            new("NewSubfolder", "Neues Notizbuch darin", "IconPlus"),
             new("Rename", "Umbenennen", "IconPen"),
             new("Delete", "Löschen", "IconDelete"),
         ]));
@@ -78,7 +78,7 @@ public sealed class LibraryActions(NoteStore notes, FolderStore folders, Trash t
     }
 
     private Task RenameFolderAsync(NoteFolder folder)
-        => ShowAsync(new NameDialog("Ordner umbenennen", folder.Name, FolderStore.MaxNameLength, "Umbenennen", name => folders.Rename(folder.Id, name)));
+        => ShowAsync(new NameDialog("Notizbuch umbenennen", folder.Name, FolderStore.MaxNameLength, "Umbenennen", name => folders.Rename(folder.Id, name)));
 
     /// <summary>Notizen in einen Ordner gezogen, ohne Ordner: zurück unter „Alle Notizen“ (ab 0.18.0). Ohne Rückfrage wie bisher,
     /// ein Hinweis sagt, wo sie jetzt liegen.</summary>
@@ -94,7 +94,7 @@ public sealed class LibraryActions(NoteStore notes, FolderStore folders, Trash t
             }
         });
         if (moved == 0) return;
-        var place = folderId is null ? "in keinem Ordner mehr (unter „Alle Notizen“)" : $"in „{folders.Find(folderId)?.Name}“";
+        var place = folderId is null ? "in keinem Notizbuch mehr (unter „Alle Notizen“)" : $"in „{folders.Find(folderId)?.Name}“";
         Notice?.Invoke(moved == 1 && chosen.Count == 1 ? $"„{chosen[0].Title}“ liegt jetzt {place}." : $"{moved} Notizen liegen jetzt {place}.");
     }
 
@@ -106,19 +106,19 @@ public sealed class LibraryActions(NoteStore notes, FolderStore folders, Trash t
         await ApplyAsync(() => { folders.Move(id, parentId); done = true; });
         if (!done) return;
         Notice?.Invoke(parentId is null
-            ? $"Der Ordner „{folder.Name}“ liegt jetzt auf der obersten Ebene."
-            : $"Der Ordner „{folder.Name}“ liegt jetzt in „{folders.Find(parentId)?.Name}“.");
+            ? $"Das Notizbuch „{folder.Name}“ liegt jetzt auf der obersten Ebene."
+            : $"Das Notizbuch „{folder.Name}“ liegt jetzt in „{folders.Find(parentId)?.Name}“.");
     }
 
     private async Task DeleteFolderAsync(NoteFolder folder)
     {
         if (!folders.IsEmpty(folder.Id))
         {
-            await ShowAsync(new MessageDialog("Ordner ist nicht leer",
-                $"„{folder.Name}“ enthält noch Notizen oder Unterordner. Verschiebe sie zuerst, dann lässt sich der Ordner löschen."));
+            await ShowAsync(new MessageDialog("Notizbuch ist nicht leer",
+                $"„{folder.Name}“ enthält noch Notizen oder weitere Notizbücher. Verschiebe sie zuerst, dann lässt sich das Notizbuch löschen."));
             return;
         }
-        var answer = await ShowAsync(new MessageDialog("Ordner löschen?", $"Der leere Ordner „{folder.Name}“ wird gelöscht.", "Löschen"));
+        var answer = await ShowAsync(new MessageDialog("Notizbuch löschen?", $"Das leere Notizbuch „{folder.Name}“ wird gelöscht.", "Löschen"));
         if (answer == MessageDialog.Confirmed) await ApplyAsync(() => folders.Delete(folder.Id));
     }
 
@@ -126,7 +126,7 @@ public sealed class LibraryActions(NoteStore notes, FolderStore folders, Trash t
     private async Task<bool> CheckUsableAsync()
     {
         if (folders.Error is not { } error) return true;
-        await ShowAsync(new MessageDialog("Ordner nicht verfügbar", error));
+        await ShowAsync(new MessageDialog("Notizbücher nicht verfügbar", error));
         return false;
     }
 

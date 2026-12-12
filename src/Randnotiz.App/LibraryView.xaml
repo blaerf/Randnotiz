@@ -92,7 +92,7 @@
         <Button x:Name="NewButton" Style="{StaticResource Primary}" Tag="{StaticResource IconPlus}" Content="Neue Notiz" Padding="16,4" Click="OnNew" />
         <Button x:Name="ImportButton" Tag="{StaticResource IconImport}" Content="Importieren" Padding="16,4" ToolTip="PDF oder Grafik importieren" Click="OnImport" />
         <Button x:Name="SelectButton" Tag="{StaticResource IconCheck}" Content="Auswählen" Padding="16,4" ToolTip="Notizen auswählen, als PDF exportieren oder in den Papierkorb legen" Click="OnStartSelecting" />
-        <Button x:Name="FolderMenuButton" Tag="{StaticResource IconFolder}" Content="Ordner …" Padding="16,4" Visibility="Collapsed" Click="OnFolderMenu" ToolTip="Ordner umbenennen, löschen, Unterordner anlegen" />
+        <Button x:Name="FolderMenuButton" Tag="{StaticResource IconNotebook}" Content="Notizbuch …" Padding="16,4" Visibility="Collapsed" Click="OnFolderMenu" ToolTip="Notizbuch umbenennen, löschen, weiteres darin anlegen" />
       </WrapPanel>
       <WrapPanel x:Name="SelectBar" Visibility="Collapsed">
         <Button x:Name="ExportSelectionButton" Style="{StaticResource Primary}" Tag="{StaticResource IconExport}" Padding="16,4" Click="OnExportSelection" />

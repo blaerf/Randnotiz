@@ -91,8 +91,8 @@ public partial class TrashView : UserControl
 
     private string OriginOf(TrashEntry entry)
     {
-        var folder = entry.FolderPath.Length > 0 ? $"Ordner „{entry.FolderPath}“" : "ohne Ordner";
-        if (entry.Kind == TrashKind.Note) return "Lag " + (entry.FolderPath.Length > 0 ? $"im {folder}" : "ohne Ordner unter „Alle Notizen“");
+        var folder = entry.FolderPath.Length > 0 ? $"Notizbuch „{entry.FolderPath}“" : "ohne Notizbuch";
+        if (entry.Kind == TrashKind.Note) return "Lag " + (entry.FolderPath.Length > 0 ? $"im {folder}" : "ohne Notizbuch unter „Alle Notizen“");
         var where = $"War Seite {entry.PageNumber} von {entry.PageCount}";
         if (_trash.Store.Exists(entry.NoteId)) return where + ". Die Notiz ist noch da.";
         return where + (_trash.HasNote(entry.NoteId) ? ". Die Notiz liegt auch im Papierkorb." : ". Die Notiz gibt es nicht mehr.");

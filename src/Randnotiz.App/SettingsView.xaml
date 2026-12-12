@@ -52,7 +52,7 @@
             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center"><Button x:Name="BackupButton" Style="{StaticResource Primary}" Content="Sicherung erstellen" Click="OnBackup" MinWidth="240" /></WrapPanel>
             <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
               <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="Sicherung erstellen" />
-              <TextBlock Style="{StaticResource SmallText}" TextWrapping="Wrap" Text="Speichert alle Notizen und Ordner in einer einzigen Datei." />
+              <TextBlock Style="{StaticResource SmallText}" TextWrapping="Wrap" Text="Speichert alle Notizen und Notizbücher in einer einzigen Datei." />
             </StackPanel>
           </DockPanel>
         </Border>
@@ -63,7 +63,7 @@
             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center"><Button x:Name="RestoreButton" Content="Sicherung wiederherstellen" Click="OnRestore" MinWidth="240" /></WrapPanel>
             <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
               <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="Sicherung wiederherstellen" />
-              <TextBlock Style="{StaticResource SmallText}" TextWrapping="Wrap" Text="Holt Notizen und Ordner aus einer Sicherungsdatei zurück. Weicht eine vorhandene Notiz ab, wirst du gefragt." />
+              <TextBlock Style="{StaticResource SmallText}" TextWrapping="Wrap" Text="Holt Notizen und Notizbücher aus einer Sicherungsdatei zurück. Weicht eine vorhandene Notiz ab, wirst du gefragt." />
             </StackPanel>
           </DockPanel>
         </Border>

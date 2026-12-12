@@ -58,7 +58,7 @@ internal static class FolderTests
         // Notiz im geöffneten Unterordner anlegen und über die Suche eines anderen Ordners finden
         OpenFolder(win, pen, "Studium");
         await Settle();
-        pen.Tap(ByName(win, "Unterordner Mathe"));
+        pen.Tap(ByName(win, "Notizbuch darin Mathe"));
         await Settle();
         Check(Find<TextBlock>(win.Library!, "Heading").Text == "Mathe" && Find<TextBlock>(win.Library!, "ParentPath").Text == "Studium", "Unterordner öffnen zeigt den Weg");
         pen.Tap(Find<Button>(win.Library!, "NewButton"));
@@ -70,6 +70,8 @@ internal static class FolderTests
         await win.CloseEditorAsync();
         await Settle();
         Check(Titles(win).SequenceEqual(["Analysis"]) && folders().PathOf(folders().FolderOf(newId)) == "Studium › Mathe", "neue Notiz liegt im geöffneten Ordner, er ist nach dem Schließen wieder offen");
+        Check(CountShown(win, "Mathe") == "1" && CountShown(win, "Studium") == "0" && AutomationProperties.GetItemStatus(FolderItem(win, "Mathe")) == "1 Notiz",
+            "Leiste zählt die Notizen direkt im Notizbuch, rechtsbündig");
 
         // Notiz per Ziehen verschieben (ab 0.18.0) und umbenennen
         OpenAll(win, pen);
@@ -172,12 +174,12 @@ internal static class FolderTests
         Check(Tree(folders()) == "Archiv0 Studium0 Mathe1", "Ordner in den eigenen Unterordner: nichts geändert");
         await HoldAndDrag(pen, FolderItem(win, "Studium"), FolderItem(win, "Archiv"));
         Check(Tree(folders()) == "Archiv0 Studium1 Mathe2" && folders().PathOf(folders().FolderOf(noteInMath)) == "Archiv › Studium › Mathe", "Ordner verschoben, Unterordner und Notiz sind mitgekommen");
-        Check(Notice(win) == "Der Ordner „Studium“ liegt jetzt in „Archiv“.", "Hinweis zum Ordner: " + Notice(win));
+        Check(Notice(win) == "Das Notizbuch „Studium“ liegt jetzt in „Archiv“.", "Hinweis zum Ordner: " + Notice(win));
 
         // Unterordner-Knopf in der Übersicht auf „Alle Notizen“: oberste Ebene, dann wieder zurück
         OpenFolder(win, pen, "Archiv");
         await Settle();
-        await HoldAndDrag(pen, ByName(win, "Unterordner Studium"), Find<RadioButton>(Browse(win), "AllItem"));
+        await HoldAndDrag(pen, ByName(win, "Notizbuch darin Studium"), Find<RadioButton>(Browse(win), "AllItem"));
         Check(Tree(folders()) == "Archiv0 Studium0 Mathe1", "Unterordner auf „Alle Notizen“: oberste Ebene");
         await HoldAndDrag(pen, FolderItem(win, "Studium"), FolderItem(win, "Archiv"));
         Check(Tree(folders()) == "Archiv0 Studium1 Mathe2", "wieder in Archiv");
@@ -200,7 +202,7 @@ internal static class FolderTests
             }
             Check(Titles(win).SequenceEqual(["Geometrie"]), "Finger ohne Halten: nichts verschoben");
             await HoldAndDrag(finger, ByName(win, "Geometrie"), Find<RadioButton>(Browse(win), "AllItem"), finger: true);
-            Check(Titles(win).Count == 0 && Notice(win).Contains("in keinem Ordner mehr"), "Finger: kurz halten und auf „Alle Notizen“ ziehen nimmt die Notiz aus dem Ordner");
+            Check(Titles(win).Count == 0 && Notice(win).Contains("in keinem Notizbuch mehr"), "Finger: kurz halten und auf „Alle Notizen“ ziehen nimmt die Notiz aus dem Ordner");
             finger.Dispose();
             OpenAll(win, pen);
             await Settle();
@@ -345,7 +347,7 @@ internal static class FolderTests
         Check(Browse(win).Actions.OpenDialog is null, "Dialog übernommen und geschlossen");
     }
 
-    private static void OpenFolder(MainWindow win, FakePen pen, string name) => pen.Tap(FolderItems(win).First(i => AutomationProperties.GetName(i) == "Ordner " + name));
+    private static void OpenFolder(MainWindow win, FakePen pen, string name) => pen.Tap(FolderItems(win).First(i => AutomationProperties.GetName(i) == "Notizbuch " + name));
     private static void OpenAll(MainWindow win, FakePen pen) => pen.Tap(Find<RadioButton>(Browse(win), "AllItem"));
 
     // --- Nachsehen ---
@@ -353,7 +355,15 @@ internal static class FolderTests
     private static BrowseView Browse(MainWindow win) => (BrowseView)((ContentControl)win.FindName("Host")).Content;
     private static List<RadioButton> FolderItems(MainWindow win) => [.. Find<StackPanel>(Browse(win), "FolderTree").Children.OfType<RadioButton>()];
     private static T Dialog<T>(MainWindow win, string name) where T : class => Find<T>(Browse(win).Actions.OpenDialog ?? throw new Exception("Kein Dialog offen"), name);
-    private static RadioButton FolderItem(MainWindow win, string name) => FolderItems(win).First(i => AutomationProperties.GetName(i) == "Ordner " + name);
+    private static RadioButton FolderItem(MainWindow win, string name) => FolderItems(win).First(i => AutomationProperties.GetName(i) == "Notizbuch " + name);
+    /// <summary>Die Zahl rechts im Eintrag; sie muss am rechten Rand des Eintrags stehen.</summary>
+    private static string CountShown(MainWindow win, string name)
+    {
+        var item = FolderItem(win, name);
+        var count = (TextBlock)((DockPanel)item.Content).Children[0];
+        var right = count.TranslatePoint(new Point(count.ActualWidth, 0), item).X;
+        return right > item.ActualWidth - 24 ? count.Text : "nicht rechtsbündig";
+    }
     private static string Notice(MainWindow win) => Find<FrameworkElement>(win.Library!, "NoticeBar").IsVisible ? Find<TextBlock>(win.Library!, "NoticeText").Text : "";
     private static Button ByName(MainWindow win, string name) => ObjectTests.Descendants<Button>(win.Library!).First(b => AutomationProperties.GetName(b) == name);
     private static string Tree(FolderStore folders) => string.Join(' ', folders.Tree().Select(x => x.Folder.Name + x.Depth));

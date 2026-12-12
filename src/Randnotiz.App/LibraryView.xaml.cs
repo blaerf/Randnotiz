@@ -228,11 +228,11 @@ public partial class LibraryView : UserControl
         {
             var button = new Button
             {
-                Style = (Style)FindResource("CardButton"), Tag = FindResource("IconFolder"), MaxWidth = 340,
+                Style = (Style)FindResource("CardButton"), Tag = FindResource("IconNotebook"), MaxWidth = 340,
                 Content = new TextBlock { Text = child.Name, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 270 },
             };
             button.DataContext = child.Id; // für das Ziehen (ab 0.18.0)
-            AutomationProperties.SetName(button, "Unterordner " + child.Name);
+            AutomationProperties.SetName(button, "Notizbuch darin " + child.Name);
             button.Click += (_, _) => FolderOpened?.Invoke(child.Id);
             Subfolders.Children.Add(button);
         }
@@ -264,7 +264,7 @@ public partial class LibraryView : UserControl
     {
         if (_entries.Count == 0) return "Noch keine Notizen. Tippe oben auf „Neue Notiz“.";
         if (search.Length > 0) return "Kein Titel passt zu dieser Suche.";
-        if (folder is not null) return "In diesem Ordner liegen keine Notizen.";
+        if (folder is not null) return "In diesem Notizbuch liegen keine Notizen.";
         return "In den letzten 7 Tagen wurde keine Notiz bearbeitet.";
     }
 

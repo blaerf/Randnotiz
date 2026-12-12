@@ -57,7 +57,7 @@ public sealed class TrashFlow(MainWindow window, Trash trash, FolderStore folder
     private string Describe(TrashEntry entry, TrashRestoreMode mode, TrashRestoreResult result, string title)
     {
         var folder = folders.PathOf(folders.FolderOf(result.NoteId));
-        var where = folder.Length > 0 ? $"im Ordner „{folder}“" : "unter „Alle Notizen“";
+        var where = folder.Length > 0 ? $"im Notizbuch „{folder}“" : "unter „Alle Notizen“";
         var text = (entry.Kind, mode) switch
         {
             (TrashKind.Note, TrashRestoreMode.InPlace) => $"„{entry.NoteTitle}“ ist wieder da, {where}.",
@@ -67,8 +67,8 @@ public sealed class TrashFlow(MainWindow window, Trash trash, FolderStore folder
             _ => $"Die Seite steht jetzt in einer neuen Notiz „{entry.NoteTitle}“, {where}.",
         };
         if (result.FolderMissing)
-            text += $" Der Ordner „{entry.FolderPath}“ existiert nicht mehr, deshalb steht sie ohne Ordner unter „Alle Notizen“.";
-        if (result.FolderProblem is { } problem) text += " Der Ordner konnte nicht gesetzt werden:\n" + problem;
+            text += $" Das Notizbuch „{entry.FolderPath}“ existiert nicht mehr, deshalb steht sie ohne Notizbuch unter „Alle Notizen“.";
+        if (result.FolderProblem is { } problem) text += " Das Notizbuch konnte nicht gesetzt werden:\n" + problem;
         return text;
     }
 

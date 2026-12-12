@@ -17,6 +17,29 @@ public class FolderTests
     private static string FileOf(TempStore t) => Path.Combine(t.Store.Root, "folders.json");
 
     [Fact]
+    public void Note_counts_cover_only_direct_notes_that_still_exist()
+    {
+        using var t = new TempStore();
+        var folders = new FolderStore(t.Store);
+        var study = folders.Create("Studium", null);
+        var math = folders.Create("Mathe", study.Id);
+        var empty = folders.Create("Leer", null);
+        var a = SavedNote(t, "a");
+        var b = SavedNote(t, "b");
+        var c = SavedNote(t, "c");
+        SavedNote(t, "ohne Notizbuch");
+        folders.MoveNote(a.Id, study.Id);
+        folders.MoveNote(b.Id, math.Id);
+        folders.MoveNote(c.Id, math.Id);
+        Directory.Delete(Path.Combine(t.Store.Root, c.Id.ToString("N")), recursive: true); // wie im Papierkorb
+
+        var counts = folders.NoteCounts();
+        Assert.Equal(1, counts[study.Id]);
+        Assert.Equal(1, counts[math.Id]);
+        Assert.False(counts.ContainsKey(empty.Id));
+    }
+
+    [Fact]
     public void Structure_and_notes_survive_a_restart()
     {
         using var t = new TempStore();

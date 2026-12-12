@@ -2,6 +2,12 @@
 
 Jede Version hat einen Abschnitt. Die Pipeline übernimmt ihn als Text des Releases.
 
+## 0.22.0
+
+- „Ordner“ heißen jetzt „Notizbücher“, mit neuem Buchsymbol in der Leiste, auf den Karten in der Übersicht und im Menü „Notizbuch …“
+- Die linke Leiste zeigt rechts neben jedem Notizbuch, wie viele Notizen direkt darin liegen
+- Dateiformat unverändert; Ordner beim Export und im Dateisystem heißen weiter „Ordner“
+
 ## 0.21.1
 
 - Aussehen gegen die offizielle Microsoft-Dokumentation und die WinUI-3-Standardstile geprüft und angeglichen

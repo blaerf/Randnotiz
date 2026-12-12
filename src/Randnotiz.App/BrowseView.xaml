@@ -4,7 +4,7 @@
     <DockPanel x:Name="Pane" DockPanel.Dock="Left" Width="320" ClipToBounds="True">
       <Button DockPanel.Dock="Top" Style="{StaticResource Flat}" Tag="{StaticResource IconMenu}" Margin="4,4,4,8" Padding="12,4" HorizontalAlignment="Left" Click="OnTogglePane" AutomationProperties.Name="Leiste ein- oder ausklappen" />
       <RadioButton x:Name="SettingsItem" DockPanel.Dock="Bottom" Style="{StaticResource NavItem}" GroupName="Nav" Tag="{StaticResource IconSettings}" Content="Einstellungen" Margin="4,2,4,8" Checked="OnSettings" AutomationProperties.Name="Einstellungen" />
-      <!-- Papierkorb (ab 0.12.0): fest unten über den Einstellungen, damit er bei vielen Ordnern nicht wegscrollt -->
+      <!-- Papierkorb (ab 0.12.0): fest unten über den Einstellungen, damit er bei vielen Notizbüchern nicht wegscrollt -->
       <RadioButton x:Name="TrashNav" DockPanel.Dock="Bottom" Style="{StaticResource NavItem}" GroupName="Nav" Tag="{StaticResource IconDelete}" Margin="4,2" Checked="OnTrash" AutomationProperties.Name="Papierkorb">
         <DockPanel><TextBlock x:Name="TrashCount" DockPanel.Dock="Right" Style="{StaticResource SmallText}" Margin="12,0,0,0" VerticalAlignment="Center" /><TextBlock Text="Papierkorb" /></DockPanel>
       </RadioButton>
@@ -18,8 +18,8 @@
           <Border Height="1" Background="{DynamicResource Line}" Margin="16,8" />
           <StackPanel x:Name="Folders">
             <DockPanel Margin="16,4,4,0">
-              <Button x:Name="NewFolderButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconPlus}" Click="OnNewFolder" ToolTip="Neuer Ordner" AutomationProperties.Name="Neuer Ordner" />
-              <TextBlock Text="Ordner" FontWeight="SemiBold" Foreground="{DynamicResource MutedInk}" VerticalAlignment="Center" />
+              <Button x:Name="NewFolderButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconPlus}" Click="OnNewFolder" ToolTip="Neues Notizbuch" AutomationProperties.Name="Neues Notizbuch" />
+              <TextBlock Text="Notizbücher" FontWeight="SemiBold" Foreground="{DynamicResource MutedInk}" VerticalAlignment="Center" />
             </DockPanel>
             <StackPanel x:Name="FolderTree" />
           </StackPanel>

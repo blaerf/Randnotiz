@@ -40,7 +40,7 @@ public sealed class FolderStore
         (_state, Error) = (Empty, null);
         if (!File.Exists(FilePath)) return;
         try { _state = Parse(File.ReadAllBytes(FilePath)); }
-        catch (Exception e) { Error = "Die Ordner können nicht gelesen werden. Deine Notizen sind alle unter „Alle Notizen“.\n" + e.Message; }
+        catch (Exception e) { Error = "Die Notizbücher können nicht gelesen werden. Deine Notizen sind alle unter „Alle Notizen“.\n" + e.Message; }
     }
 
     public NoteFolder? Find(Guid? id) => id is { } known ? _state.Folders.GetValueOrDefault(known) : null;
@@ -77,6 +77,14 @@ public sealed class FolderStore
         return string.Join(" › ", names);
     }
 
+    /// <summary>Wie viele Notizen direkt in einem Notizbuch liegen (ohne die der Unternotizbücher).
+    /// Notizen im Papierkorb zählen nicht mit. Notizbücher ohne Notizen fehlen.</summary>
+    public IReadOnlyDictionary<Guid, int> NoteCounts()
+        => _state.Notes
+            .Where(n => _state.Folders.ContainsKey(n.Value) && _notes.Exists(n.Key))
+            .GroupBy(n => n.Value)
+            .ToDictionary(group => group.Key, group => group.Count());
+
     public bool IsEmpty(Guid id) => Children(id).Count == 0 && !_state.Notes.Any(n => n.Value == id && _notes.Exists(n.Key));
 
     /// <summary>false für den Ordner selbst, seine Unterordner und unbekannte Ziele.</summary>
@@ -111,7 +119,7 @@ public sealed class FolderStore
     {
         var folder = Require(id);
         if (!CanMove(id, newParentId))
-            throw new RandnotizException("Ein Ordner kann nicht in sich selbst oder in einen eigenen Unterordner verschoben werden.");
+            throw new RandnotizException("Ein Notizbuch kann nicht in sich selbst oder in ein Notizbuch darin verschoben werden.");
         folder = folder with { ParentId = newParentId };
         CheckNameIsFree(folder);
         SaveFolder(folder);
@@ -121,7 +129,7 @@ public sealed class FolderStore
     {
         Require(id);
         if (!IsEmpty(id))
-            throw new RandnotizException("Der Ordner ist nicht leer. Verschiebe zuerst seine Notizen und Unterordner.");
+            throw new RandnotizException("Das Notizbuch ist nicht leer. Verschiebe zuerst seine Notizen und die Notizbücher darin.");
         // Einträge von Notizen, die es nicht mehr gibt, verschwinden mit dem Ordner.
         Save(new State(_state.Folders.Remove(id), _state.Notes.RemoveRange(_state.Notes.Where(n => n.Value == id).Select(n => n.Key))));
     }
@@ -190,7 +198,7 @@ public sealed class FolderStore
         }
     }
 
-    private NoteFolder Require(Guid id) => Find(id) ?? throw new RandnotizException("Diesen Ordner gibt es nicht mehr.");
+    private NoteFolder Require(Guid id) => Find(id) ?? throw new RandnotizException("Dieses Notizbuch gibt es nicht mehr.");
 
     private static string CleanName(string name)
     {
@@ -203,7 +211,7 @@ public sealed class FolderStore
     private void CheckNameIsFree(NoteFolder folder)
     {
         var taken = Children(folder.ParentId).Any(f => f.Id != folder.Id && string.Equals(f.Name, folder.Name, StringComparison.CurrentCultureIgnoreCase));
-        if (taken) throw new RandnotizException($"Dort gibt es schon einen Ordner „{folder.Name}“.");
+        if (taken) throw new RandnotizException($"Dort gibt es schon ein Notizbuch „{folder.Name}“.");
     }
 
     private void SaveFolder(NoteFolder folder) => Save(_state with { Folders = _state.Folders.SetItem(folder.Id, folder) });
@@ -219,7 +227,7 @@ public sealed class FolderStore
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            throw new RandnotizException("Die Ordner konnten nicht gespeichert werden. Es hat sich nichts geändert.\n" + e.Message, e);
+            throw new RandnotizException("Die Notizbücher konnten nicht gespeichert werden. Es hat sich nichts geändert.\n" + e.Message, e);
         }
         _state = state;
     }
@@ -229,12 +237,12 @@ public sealed class FolderStore
 
     private static State Parse(byte[] data)
     {
-        var file = JsonSerializer.Deserialize<FoldersFile>(data, Json) ?? throw new InvalidDataException("Leere Ordnerdatei");
+        var file = JsonSerializer.Deserialize<FoldersFile>(data, Json) ?? throw new InvalidDataException("Leere Notizbuchdatei");
         if (file.Schema != Schema) throw new InvalidDataException($"Unbekannte Dateiversion {file.Schema}");
         if (file.Folders is null || file.Notes is null || file.Folders.Any(f => string.IsNullOrWhiteSpace(f?.Name)))
-            throw new InvalidDataException("Ungültige Ordnerdatei");
+            throw new InvalidDataException("Ungültige Notizbuchdatei");
         var folders = file.Folders.ToImmutableDictionary(f => f.Id);
-        if (file.Notes.Values.Any(id => !folders.ContainsKey(id))) throw new InvalidDataException("Ordner fehlt");
+        if (file.Notes.Values.Any(id => !folders.ContainsKey(id))) throw new InvalidDataException("Notizbuch fehlt");
         foreach (var folder in file.Folders) CheckReachesTop(folder, folders);
         return new State(folders, file.Notes.ToImmutableDictionary());
     }
@@ -244,8 +252,8 @@ public sealed class FolderStore
         var steps = 0;
         for (var current = folder; current.ParentId is { } parent; steps++)
         {
-            if (steps > folders.Count) throw new InvalidDataException("Ordner liegen ineinander");
-            current = folders.GetValueOrDefault(parent) ?? throw new InvalidDataException("Ordner fehlt");
+            if (steps > folders.Count) throw new InvalidDataException("Notizbücher liegen ineinander");
+            current = folders.GetValueOrDefault(parent) ?? throw new InvalidDataException("Notizbuch fehlt");
         }
     }
 }

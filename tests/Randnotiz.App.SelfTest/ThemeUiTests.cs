@@ -21,8 +21,10 @@ internal static class ThemeUiTests
         var sources = Directory.CreateDirectory(Path.Combine(dir, "aussehen-quellen")).FullName;
         var store = new NoteStore(root);
         var note = TestNotes.Mixed(store, sources);
-        TestNotes.Mixed(store, sources);
-        new FolderStore(store).Create("Arbeit", null);
+        var second = TestNotes.Mixed(store, sources);
+        var folders = new FolderStore(store);
+        folders.MoveNote(second.Id, folders.Create("Arbeit", null).Id); // zeigt die Anzahl in der Leiste (ab 0.22.0)
+        folders.Create("Privat", null);
 
         var win = new MainWindow(new NoteStore(root)) { WindowState = WindowState.Normal, Width = 1440, Height = 940, Left = 0, Top = 0 };
         win.Show();

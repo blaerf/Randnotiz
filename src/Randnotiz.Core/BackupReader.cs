@@ -77,7 +77,7 @@ internal sealed class BackupReader : IDisposable
             if (BackupFormat.TrashOf(file.Path) is not null && manifest.Schema < BackupFormat.SchemaWithTrash) throw new InvalidDataException("Unerwartete Datei: " + file.Path);
         }
         List<string> expected = [.. manifest.Files.Select(f => f.Path), BackupFormat.ManifestEntry, BackupFormat.ManifestHashEntry];
-        if (!expected.Contains(BackupFormat.FoldersEntry)) throw new InvalidDataException("Die Ordner fehlen");
+        if (!expected.Contains(BackupFormat.FoldersEntry)) throw new InvalidDataException("Die Notizbücher fehlen");
         var actual = archive.Entries.Select(e => e.FullName);
         if (!expected.Order(StringComparer.Ordinal).SequenceEqual(actual.Order(StringComparer.Ordinal)))
             throw new InvalidDataException("Dateien fehlen oder sind überzählig");

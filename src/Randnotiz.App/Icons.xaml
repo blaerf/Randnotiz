@@ -4,7 +4,8 @@
   <Geometry x:Key="IconNote">M6,3 H14 L19,8 V21 H6 Z M14,3 V8 H19 M9,12 H16 M9,16 H16</Geometry>
   <Geometry x:Key="IconStar">M12,3.5 L14.6,9 L20.5,9.8 L16.2,13.9 L17.3,19.8 L12,17 L6.7,19.8 L7.8,13.9 L3.5,9.8 L9.4,9 Z</Geometry>
   <Geometry x:Key="IconClock">M12,3 A9,9 0 1 1 11.99,3 Z M12,7 V12 L16,14</Geometry>
-  <Geometry x:Key="IconFolder">M3,6 H9 L11,8 H21 V19 H3 Z</Geometry>
+  <!-- Notizbuch (ab 0.22.0, vorher Ordner): Einband mit Rücken links und Etikett (bei 16 px nur eine Linie, sonst zu dicht) -->
+  <Geometry x:Key="IconNotebook">M5,3 H18 A1,1 0 0 1 19,4 V20 A1,1 0 0 1 18,21 H5 Z M8.5,3 V21 M11.5,8 H16</Geometry>
   <Geometry x:Key="IconSettings">M12,8.5 A3.5,3.5 0 1 1 11.99,8.5 Z M10.5,3 H13.5 L14,5.6 L16.2,6.9 L18.8,6 L20.3,8.6 L18.3,10.4 V13.6 L20.3,15.4 L18.8,18 L16.2,17.1 L14,18.4 L13.5,21 H10.5 L10,18.4 L7.8,17.1 L5.2,18 L3.7,15.4 L5.7,13.6 V10.4 L3.7,8.6 L5.2,6 L7.8,6.9 L10,5.6 Z</Geometry>
   <Geometry x:Key="IconSearch">M10.5,4 A6.5,6.5 0 1 1 10.49,4 Z M15.2,15.2 L20.5,20.5</Geometry>
   <Geometry x:Key="IconPlus">M12,4 V20 M4,12 H20</Geometry>

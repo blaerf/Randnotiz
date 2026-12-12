@@ -67,7 +67,7 @@ public sealed class BackupFlow(MainWindow window, NoteStore store, FolderStore f
         await browse.Library.StopLoadingAsync();
         var done = await RunAsync("Wird wiederhergestellt …", failed, () => { session.Apply(replaceById); return "ok"; });
         browse.Reload();
-        if (done is not null) await Dialogs.TellAsync("Wiederherstellung fertig", "Deine Notizen und Ordner sind da.");
+        if (done is not null) await Dialogs.TellAsync("Wiederherstellung fertig", "Deine Notizen und Notizbücher sind da.");
     }
 
     private Task<bool> AskWithoutDamagedAsync(IReadOnlyList<NoteSummary> damaged)
@@ -107,7 +107,7 @@ public sealed class BackupFlow(MainWindow window, NoteStore store, FolderStore f
             text += $"Aus dem Papierkorb wieder aktiv: {Notes(taken)}, übersprungen: {Notes(trashed.Count - taken)}\n";
         if (session.NewTrashEntries + session.SameTrashEntries > 0)
             text += $"In den Papierkorb: {Entries(session.NewTrashEntries)}, schon dort: {Entries(session.SameTrashEntries)}\n";
-        return text + $"Neue Ordner: {session.NewFolderCount}\n\n"
+        return text + $"Neue Notizbücher: {session.NewFolderCount}\n\n"
             + "Alle anderen Notizen und der übrige Papierkorb bleiben unverändert.";
     }
 

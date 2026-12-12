@@ -84,9 +84,11 @@ public partial class BrowseView : UserControl
     {
         var open = Library.Scope.FolderId;
         FolderTree.Children.Clear();
-        foreach (var (folder, depth) in _folders.Tree()) FolderTree.Children.Add(CreateFolderItem(folder, depth));
+        var counts = _folders.NoteCounts();
+        foreach (var (folder, depth) in _folders.Tree())
+            FolderTree.Children.Add(CreateFolderItem(folder, depth, counts.GetValueOrDefault(folder.Id)));
         if (_folders.Error is not null)
-            FolderTree.Children.Add(new TextBlock { Text = "Ordner nicht lesbar. Alle Notizen sind noch da.", FontSize = 14, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 4, 12, 4) });
+            FolderTree.Children.Add(new TextBlock { Text = "Notizbücher nicht lesbar. Alle Notizen sind noch da.", FontSize = 14, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 4, 12, 4) });
         if (open is not { } openId) return;
 
         var item = FindFolderItem(openId)
@@ -97,16 +99,24 @@ public partial class BrowseView : UserControl
         if (Section.Content == Library) item.IsChecked = true;
     }
 
-    private RadioButton CreateFolderItem(NoteFolder folder, int depth)
+    /// <summary>Ein Notizbuch in der Leiste: Name links, rechtsbündig die Zahl seiner Notizen (ab 0.22.0).
+    /// Gezählt werden nur die Notizen direkt darin, wie sie die Übersicht beim Öffnen zeigt.</summary>
+    private RadioButton CreateFolderItem(NoteFolder folder, int depth, int noteCount)
     {
+        var count = new TextBlock { Text = noteCount.ToString(), Style = (Style)FindResource("SmallText"), Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(count, Dock.Right);
+        var row = new DockPanel();
+        row.Children.Add(count);
+        row.Children.Add(new TextBlock { Text = folder.Name, TextTrimming = TextTrimming.CharacterEllipsis });
         var item = new RadioButton
         {
-            Style = (Style)FindResource("NavItem"), GroupName = "Nav", Tag = FindResource("IconFolder"), DataContext = folder.Id,
-            Content = new TextBlock { Text = folder.Name, TextTrimming = TextTrimming.CharacterEllipsis },
+            Style = (Style)FindResource("NavItem"), GroupName = "Nav", Tag = FindResource("IconNotebook"), DataContext = folder.Id,
+            Content = row,
             Margin = new Thickness(4 + FolderIndent.Of(depth), 2, 4, 2),
             ToolTip = folder.Name,
         };
-        AutomationProperties.SetName(item, "Ordner " + folder.Name);
+        AutomationProperties.SetName(item, "Notizbuch " + folder.Name);
+        AutomationProperties.SetItemStatus(item, noteCount == 1 ? "1 Notiz" : $"{noteCount} Notizen");
         item.Checked += (_, _) => ShowLibrary(item, LibraryScope.Folder(folder.Id));
         item.Click += OnNavClick;
         return item;
