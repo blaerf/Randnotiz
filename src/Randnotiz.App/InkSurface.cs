@@ -135,7 +135,7 @@ public sealed class InkSurface : Border
     /// ist schon zurückgenommen. Die Stelle ist in Koordinaten von <see cref="ViewportElement"/>.</summary>
     public event Action<Point>? HoldDetected;
 
-    /// <summary>Whiteboard Mode: Ein langer Druck mit der Stiftspitze öffnet das Werkzeugrad, statt zu schreiben.</summary>
+    /// <summary>Whiteboard Mode und normale Ansicht mit Werkzeugrad (ab 0.20.0): Ein langer Druck mit der Stiftspitze öffnet das Werkzeugrad, statt zu schreiben.</summary>
     public bool HoldOpensWheel { get; set; }
 
     /// <summary>Ein anderes oder kein Objekt ist gewählt, oder die Seite hat sich geändert.</summary>
@@ -618,8 +618,9 @@ public sealed class InkSurface : Border
         _selectionAtDown = [.. _selected];
         Begin(tool, Read(e), e.GetPosition(ViewportElement));
         // Geschrieben wird sofort; erst wenn der Stift lange still liegt, wird daraus der Aufruf des Werkzeugrads.
-        // Das Stiftende radiert immer, Finger kommen hier gar nicht an.
-        if (HoldOpensWheel && !e.Inverted && _gesture is not null) _hold.Start(e.GetPosition(ViewportElement));
+        // Das Stiftende radiert immer, Finger kommen hier gar nicht an. Ein Objekt greift man oft und hält es kurz, bevor man zieht:
+        // Im Objektmodus (nur in der normalen Ansicht mit Werkzeugrad, ab 0.20.0) öffnet das Rad deshalb nur der Werkzeugknopf oder ein langer Druck neben dem Blatt.
+        if (HoldOpensWheel && !e.Inverted && _gesture is not null && _gesture != InkTool.Objects) _hold.Start(e.GetPosition(ViewportElement));
     }
 
     protected override void OnStylusMove(StylusEventArgs e)

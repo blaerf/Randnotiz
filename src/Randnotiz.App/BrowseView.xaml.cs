@@ -12,7 +12,7 @@ public partial class BrowseView : UserControl
     /// <summary>Schmalere Fenster klappen die Leiste von selbst ein.</summary>
     private const double NarrowWindow = 900;
 
-    private readonly SettingsView _settings = new();
+    private readonly SettingsView _settings;
     private readonly FolderStore _folders;
     private readonly Trash _trash;
     private RadioButton _lastNotesItem;
@@ -27,9 +27,10 @@ public partial class BrowseView : UserControl
 
     public event Action? BackupRequested, RestoreRequested;
 
-    public BrowseView(NoteStore store, FolderStore folders, Trash trash)
+    public BrowseView(NoteStore store, FolderStore folders, Trash trash, ToolSettings tools)
     {
         InitializeComponent();
+        _settings = new SettingsView(tools);
         _folders = folders;
         _trash = trash;
         Library = new LibraryView(store, folders);

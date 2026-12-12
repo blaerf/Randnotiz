@@ -14,7 +14,9 @@ public sealed record ToolRange(double MinWidthMm, double MaxWidthMm, ToolSetting
 
 /// <summary>Merkt sich die letzten Einstellungen je Schreibwerkzeug und das zuletzt benutzte Werkzeug in einer kleinen JSON-Datei.
 /// Eine fehlende oder unlesbare Datei ergibt die Startwerte; Notizen sind davon nie betroffen.
-/// Ab 0.17.0 steht dort auch, ob die Formerkennung an ist (fehlt der Eintrag, ist sie an; ältere Versionen überlesen ihn).</summary>
+/// Ab 0.17.0 steht dort auch, ob die Formerkennung an ist (fehlt der Eintrag, ist sie an; ältere Versionen überlesen ihn).
+/// Ab 0.20.0 außerdem, ob die normale Ansicht mit Werkzeugleiste oder mit Werkzeugrad arbeitet (fehlt der Eintrag: Leiste).
+/// Ältere Versionen überlesen ihn; speichern sie danach etwas, fällt er weg, und es gilt wieder die Leiste.</summary>
 public sealed class ToolSettings
 {
     public const int MinOpacity = 10, MaxOpacity = 100;
@@ -32,7 +34,7 @@ public sealed class ToolSettings
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true, Converters = { new JsonStringEnumConverter() },
     };
 
-    private sealed record FileContent(int Schema, InkKind Current, Dictionary<InkKind, ToolSetting> Tools, bool? Shapes = null);
+    private sealed record FileContent(int Schema, InkKind Current, Dictionary<InkKind, ToolSetting> Tools, bool? Shapes = null, bool? Wheel = null);
 
     private readonly string _path;
     private readonly Dictionary<InkKind, ToolSetting> _tools = [];
@@ -41,6 +43,9 @@ public sealed class ToolSettings
 
     /// <summary>Formerkennung an (Startwert, Entscheidung des Nutzers vom 11.12.2026) oder aus.</summary>
     public bool Shapes { get; private set; } = true;
+
+    /// <summary>Normale Ansicht ohne Werkzeugleiste, nur mit Werkzeugrad (ab 0.20.0). Anfangs aus: Die Leiste bleibt, wie sie war.</summary>
+    public bool UseWheel { get; private set; }
 
     /// <summary>Letzter Fehler beim Schreiben; die Einstellungen gelten dann nur bis zum Beenden.</summary>
     public string? SaveError { get; private set; }
@@ -54,6 +59,7 @@ public sealed class ToolSettings
             {
                 if (Enum.IsDefined(file.Current)) Current = file.Current;
                 Shapes = file.Shapes ?? true;
+                UseWheel = file.Wheel ?? false;
                 foreach (var (kind, setting) in file.Tools ?? [])
                     if (Ranges.ContainsKey(kind) && setting is not null) _tools[kind] = Clamp(kind, setting);
             }
@@ -83,6 +89,13 @@ public sealed class ToolSettings
         Save();
     }
 
+    public void SetUseWheel(bool on)
+    {
+        if (UseWheel == on) return;
+        UseWheel = on;
+        Save();
+    }
+
     private static ToolSetting Clamp(InkKind kind, ToolSetting s)
     {
         var range = Ranges[kind];
@@ -96,7 +109,7 @@ public sealed class ToolSettings
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
             var all = Ranges.Keys.ToDictionary(k => k, k => this[k]);
-            NoteStore.AtomicWrite(_path, JsonSerializer.SerializeToUtf8Bytes(new FileContent(1, Current, all, Shapes), Json));
+            NoteStore.AtomicWrite(_path, JsonSerializer.SerializeToUtf8Bytes(new FileContent(1, Current, all, Shapes, UseWheel), Json));
             SaveError = null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SaveError = e.Message; }

@@ -17,7 +17,7 @@ public class ToolWheelTests
     [Fact]
     public void Six_tool_segments_clockwise_from_top_left()
     {
-        foreach (var tool in Enum.GetValues<WheelTool>())
+        foreach (var tool in WheelGeometry.ToolOrder)
         {
             var mid = (WheelGeometry.ToolInner + WheelGeometry.ToolOuter) / 2;
             var expected = new WheelHit(WheelPart.Tool, (int)tool);
@@ -31,6 +31,67 @@ public class ToolWheelTests
         Assert.Equal((int)WheelTool.Eraser, At(270, 120).Index); // ab 0.13.2 links (kurzer Name)
         Assert.Equal((int)WheelTool.Lasso, At(210, 120).Index);  // ab 0.13.2 unten links
         Assert.Equal(6, WheelGeometry.ToolOrder.Distinct().Count());
+    }
+
+    [Fact]
+    public void Eight_tool_segments_in_the_normal_view()
+    {
+        var order = WheelGeometry.EditorToolOrder;
+        Assert.Equal(Enum.GetValues<WheelTool>().Order(), order.Order());
+        var mid = (WheelGeometry.ToolInner + WheelGeometry.ToolOuter) / 2;
+        foreach (var tool in order)
+        {
+            var angle = WheelGeometry.ToolAngle(tool, order);
+            var expected = new WheelHit(WheelPart.Tool, (int)tool);
+            foreach (var offset in new[] { 0, -21, 21 })
+            {
+                var (x, y) = WheelGeometry.PointAt(angle + offset, mid);
+                Assert.Equal(expected, WheelGeometry.HitTest(x, y, order));
+            }
+        }
+        Assert.Equal(337.5, WheelGeometry.ToolAngle(WheelTool.Pen, order));
+        Assert.Equal(157.5, WheelGeometry.ToolAngle(WheelTool.Highlighter, order));
+        Assert.Equal(202.5, WheelGeometry.ToolAngle(WheelTool.Lasso, order));
+        Assert.Equal(292.5, WheelGeometry.ToolAngle(WheelTool.Hand, order));
+        // Das Rad des Whiteboard Mode bleibt, wie es ist
+        Assert.Equal(330, WheelGeometry.ToolAngle(WheelTool.Pen));
+    }
+
+    [Fact]
+    public void Undo_and_redo_at_the_bottom_of_the_outer_ring()
+    {
+        Assert.Equal(WheelPart.Undo, At(WheelGeometry.UndoAngle, WheelGeometry.OuterMid).Part);
+        Assert.Equal(WheelPart.Redo, At(WheelGeometry.RedoAngle, WheelGeometry.OuterMid).Part);
+        // Nachbarn bleiben erreichbar: erste Farbe, letzte Stärke
+        Assert.Equal(new WheelHit(WheelPart.Color, 0), At(WheelGeometry.ColorAngle(0), WheelGeometry.OuterMid));
+        Assert.Equal(new WheelHit(WheelPart.Width, WheelGeometry.WidthCount - 1), At(WheelGeometry.WidthAngle(WheelGeometry.WidthCount - 1), WheelGeometry.OuterMid));
+        // Mitte zwischen beiden: nichts, damit ein Tipp nicht das Falsche trifft
+        Assert.Equal(WheelPart.Ring, At(180, WheelGeometry.OuterMid).Part);
+        var pitch = 2 * Math.PI * WheelGeometry.OuterMid * (WheelGeometry.UndoAngle - WheelGeometry.RedoAngle) / 360;
+        Assert.InRange(pitch, 2 * WheelGeometry.CloseHitRadius, 90);
+    }
+
+    [Fact]
+    public void Wheel_instead_of_toolbar_is_off_at_first_and_remembered()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var path = Path.Combine(dir, "werkzeuge.json");
+            Assert.False(new ToolSettings(path).UseWheel);
+            // Datei einer älteren Version ohne Eintrag: Leiste
+            File.WriteAllText(path, """{"schema":1,"current":"Fountain","tools":{},"shapes":false}""");
+            var tools = new ToolSettings(path);
+            Assert.False(tools.UseWheel);
+            tools.SetUseWheel(true);
+            var reread = new ToolSettings(path);
+            Assert.True(reread.UseWheel);
+            Assert.False(reread.Shapes);                    // nichts anderes verändert
+            Assert.Equal(InkKind.Fountain, reread.Current);
+            reread.SetUseWheel(false);
+            Assert.False(new ToolSettings(path).UseWheel);
+        }
+        finally { Directory.Delete(dir, true); }
     }
 
     [Fact]

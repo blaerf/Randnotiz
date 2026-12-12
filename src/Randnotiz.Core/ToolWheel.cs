@@ -1,11 +1,12 @@
 namespace Randnotiz.Core;
 
-/// <summary>Die sechs Werkzeuge im Werkzeugrad des Whiteboard Mode (ab 0.13.0). Belegung vom Nutzer am 05.12.2026 festgelegt;
-/// ihre Lage im Rad steht in <see cref="WheelGeometry.ToolOrder"/>.</summary>
-public enum WheelTool { Pen, Pencil, Fountain, Highlighter, Eraser, Lasso }
+/// <summary>Werkzeuge im Werkzeugrad. Im Whiteboard Mode die ersten sechs (Belegung vom Nutzer am 05.12.2026 festgelegt, Lage in
+/// <see cref="WheelGeometry.ToolOrder"/>); in der normalen Ansicht mit Werkzeugrad (ab 0.20.0) zusätzlich „Blatt bewegen“ und „Objekte“
+/// (<see cref="WheelGeometry.EditorToolOrder"/>), weil es dort keine Werkzeugleiste mehr gibt.</summary>
+public enum WheelTool { Pen, Pencil, Fountain, Highlighter, Eraser, Lasso, Hand, Objects }
 
-/// <summary>Teile des Werkzeugrads, von innen nach außen.</summary>
-public enum WheelPart { Outside, Center, Arc, Tool, Color, Width, Close, Ring }
+/// <summary>Teile des Werkzeugrads, von innen nach außen. Undo und Redo (ab 0.20.0) sitzen unten auf dem Außenring.</summary>
+public enum WheelPart { Outside, Center, Arc, Tool, Color, Width, Close, Ring, Undo, Redo }
 
 /// <summary>Was an einer Stelle des Rads liegt. Index: Werkzeug, Farbe oder Stärkenstufe; Angle: Winkel (für den Bogenregler).</summary>
 public readonly record struct WheelHit(WheelPart Part, int Index = -1, double Angle = 0);
@@ -16,8 +17,9 @@ public readonly record struct WheelHit(WheelPart Part, int Index = -1, double An
 ///
 ///   Mitte (Radius bis 56): aktuelles Werkzeug und seine Werte; antippen klappt Deckkraft und Stiftdruck auf.
 ///   Bogenregler (56–86): Strichstärke stufenlos, von unten links (−150°) über oben bis unten rechts (+150°).
-///   Werkzeugring (88–156): sechs Segmente zu 60°. Ab 0.13.3 außen 6 DIP breiter, damit Symbol und Name auf der Mittellinie Platz haben.
-///   Außenring (156–204): links die neun Farben, rechts fünf Stärkenstufen, oben das X.</summary>
+///   Werkzeugring (88–156): sechs Segmente zu 60° (Whiteboard Mode) bzw. acht zu 45° (normale Ansicht, ab 0.20.0).
+///     Ab 0.13.3 außen 6 DIP breiter, damit Symbol und Name auf der Mittellinie Platz haben.
+///   Außenring (156–204): links die neun Farben, rechts fünf Stärkenstufen, oben das X, unten Rückgängig und Wiederholen (ab 0.20.0).</summary>
 public static class WheelGeometry
 {
     public const double Radius = 204;
@@ -27,13 +29,16 @@ public static class WheelGeometry
     public const double OuterInner = 156, OuterMid = 180;
     /// <summary>Anfang und Ende des Bogenreglers; unten bleibt eine Lücke von 60°.</summary>
     public const double ArcStart = -150, ArcEnd = 150;
-    public const int ToolCount = 6, ColorCount = 9, WidthCount = 5;
+    public const int ColorCount = 9, WidthCount = 5;
     /// <summary>Farben von unten links (210°) bis oben links (330°), 15° auseinander (auf dem Außenring rund 45 DIP).</summary>
     public const double ColorFirst = 210, ColorStep = 15;
     /// <summary>Stärkenstufen von rechts oben (40°) bis rechts unten (140°), 25° auseinander (rund 76 DIP).</summary>
     public const double WidthFirst = 40, WidthStep = 25;
     /// <summary>Das X sitzt oben auf dem Außenring; so weit (DIP) um seine Mitte zählt ein Tipp.</summary>
     public const double CloseAngle = 0, CloseHitRadius = 26;
+    /// <summary>Rückgängig unten links, Wiederholen unten rechts (ab 0.20.0), zwischen der letzten Stärke (140°) und der ersten Farbe (210°).
+    /// 26° auseinander, rund 82 DIP; getroffen wird wie beim X in <see cref="CloseHitRadius"/> um die Mitte.</summary>
+    public const double UndoAngle = 193, RedoAngle = 167;
     /// <summary>Mindestabstand des Rads und des Felds daneben zum Bildschirmrand.</summary>
     public const double Margin = 8;
     /// <summary>Abstand zwischen Rad und Feld für Deckkraft und Stiftdruck.</summary>
@@ -57,14 +62,33 @@ public static class WheelGeometry
     public static readonly IReadOnlyList<WheelTool> ToolOrder =
         [WheelTool.Pen, WheelTool.Pencil, WheelTool.Fountain, WheelTool.Highlighter, WheelTool.Lasso, WheelTool.Eraser];
 
-    /// <summary>Mitte des Segments eines Werkzeugs.</summary>
-    public static double ToolAngle(WheelTool tool) => Normalize(-30 + 60 * ToolOrder.ToList().IndexOf(tool));
+    /// <summary>Rad der normalen Ansicht (ab 0.20.0): acht Segmente zu 45°, im Uhrzeigersinn ab oben links (−22,5°, 22,5°, 67,5° …).
+    /// Die sechs Werkzeuge stehen in derselben Folge wie im Whiteboard Mode, „Objekte“ und „Bewegen“ links dahinter.
+    /// Lange Namen („Auswählen“, „Textmarker“) liegen in den unteren Segmenten, wo waagerecht mehr Platz ist.</summary>
+    public static readonly IReadOnlyList<WheelTool> EditorToolOrder =
+        [WheelTool.Pen, WheelTool.Pencil, WheelTool.Fountain, WheelTool.Eraser, WheelTool.Highlighter, WheelTool.Lasso, WheelTool.Objects, WheelTool.Hand];
+
+    /// <summary>Winkel eines Segments: 60° bei sechs, 45° bei acht Werkzeugen.</summary>
+    public static double SegmentAngle(IReadOnlyList<WheelTool> order) => 360.0 / order.Count;
+
+    /// <summary>Mitte des Segments eines Werkzeugs im Rad des Whiteboard Mode.</summary>
+    public static double ToolAngle(WheelTool tool) => ToolAngle(tool, ToolOrder);
+
+    /// <summary>Mitte des Segments eines Werkzeugs; das erste Segment liegt oben links, halb vor 0°.</summary>
+    public static double ToolAngle(WheelTool tool, IReadOnlyList<WheelTool> order)
+    {
+        var segment = SegmentAngle(order);
+        return Normalize(-segment / 2 + segment * order.ToList().IndexOf(tool));
+    }
 
     public static double ColorAngle(int index) => ColorFirst + index * ColorStep;
     public static double WidthAngle(int index) => WidthFirst + index * WidthStep;
 
+    /// <summary>Was liegt an der Stelle (dx, dy) relativ zur Mitte im Rad des Whiteboard Mode? Erwartet Maßstab 1.</summary>
+    public static WheelHit HitTest(double dx, double dy) => HitTest(dx, dy, ToolOrder);
+
     /// <summary>Was liegt an der Stelle (dx, dy) relativ zur Mitte? Erwartet Maßstab 1.</summary>
-    public static WheelHit HitTest(double dx, double dy)
+    public static WheelHit HitTest(double dx, double dy, IReadOnlyList<WheelTool> order)
     {
         var r = Math.Sqrt(dx * dx + dy * dy);
         var angle = AngleOf(dx, dy);
@@ -73,14 +97,26 @@ public static class WheelGeometry
         if (r <= ArcOuter)
             return InArcGap(angle) ? new(WheelPart.Ring) : new(WheelPart.Arc, Angle: angle);
         if (r <= ToolInner) return new(WheelPart.Ring);
-        if (r <= ToolOuter) return new(WheelPart.Tool, (int)ToolOrder[(int)(Normalize(angle + 60) / 60) % ToolCount]);
-        var (cx, cy) = PointAt(CloseAngle, OuterMid);
-        if (Math.Sqrt((dx - cx) * (dx - cx) + (dy - cy) * (dy - cy)) <= CloseHitRadius) return new(WheelPart.Close);
+        if (r <= ToolOuter)
+        {
+            var segment = SegmentAngle(order);
+            return new(WheelPart.Tool, (int)order[(int)(Normalize(angle + segment) / segment) % order.Count]);
+        }
+        if (NearButton(dx, dy, CloseAngle)) return new(WheelPart.Close);
+        if (NearButton(dx, dy, UndoAngle)) return new(WheelPart.Undo);
+        if (NearButton(dx, dy, RedoAngle)) return new(WheelPart.Redo);
         for (var i = 0; i < ColorCount; i++)
             if (Math.Abs(Difference(angle, ColorAngle(i))) <= ColorStep / 2) return new(WheelPart.Color, i);
         for (var i = 0; i < WidthCount; i++)
             if (Math.Abs(Difference(angle, WidthAngle(i))) <= WidthStep / 2) return new(WheelPart.Width, i);
         return new(WheelPart.Ring);
+    }
+
+    /// <summary>Liegt die Stelle auf einem runden Knopf des Außenrings (X, Rückgängig, Wiederholen)?</summary>
+    private static bool NearButton(double dx, double dy, double angle)
+    {
+        var (cx, cy) = PointAt(angle, OuterMid);
+        return Math.Sqrt((dx - cx) * (dx - cx) + (dy - cy) * (dy - cy)) <= CloseHitRadius;
     }
 
     /// <summary>Der Bogenregler hat unten eine Lücke; dort liegt nichts.</summary>

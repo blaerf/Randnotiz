@@ -44,7 +44,7 @@ public partial class MainWindow : Window
         _tools = new ToolSettings(Path.Combine(store.Root, "werkzeuge.json"));
         _folders = new FolderStore(store);
         _trash = new Trash(store);
-        _browse = new BrowseView(store, _folders, _trash);
+        _browse = new BrowseView(store, _folders, _trash, _tools);
         _browse.Library.NewRequested += CreateNote;
         _browse.Library.ImportRequested += async () => { if (PickImport() is { } file) await ImportAsNoteAsync(file); };
         _browse.Library.OpenRequested += OpenNote;

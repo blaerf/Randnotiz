@@ -9,7 +9,8 @@ using G = Randnotiz.Core.WheelGeometry;
 
 namespace Randnotiz.App;
 
-/// <summary>Rundes Werkzeugrad des Whiteboard Mode (ab 0.13.0). Aufbau und Maße stehen in <see cref="WheelGeometry"/>.
+/// <summary>Rundes Werkzeugrad des Whiteboard Mode (ab 0.13.0), ab 0.20.0 auf Wunsch auch in der normalen Ansicht (dann mit acht Werkzeugen).
+/// Aufbau und Maße stehen in <see cref="WheelGeometry"/>.
 /// Das Rad zeichnet sich selbst und wertet Stift und Maus selbst aus: Ein Tipp zählt beim Abheben, wenn er dort endet,
 /// wo er begann (wie bei einem Knopf); der Bogenregler folgt dem Stift schon beim Aufsetzen und Ziehen.
 /// Finger und Handballen bewirken nichts (das regelt <see cref="WhiteboardOverlay"/>).
@@ -19,13 +20,20 @@ public sealed class ToolWheel : FrameworkElement
     public const double Size = 2 * G.Radius;
     private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
 
+    /// <summary>Name und Symbol je Werkzeug, in der Reihenfolge von <see cref="WheelTool"/>.</summary>
     public static readonly IReadOnlyList<(WheelTool Tool, string Name, string Icon)> Tools =
     [
         (WheelTool.Pen, "Stift", "IconPen"), (WheelTool.Pencil, "Bleistift", "IconPencil"), (WheelTool.Fountain, "Füller", "IconFountain"),
         (WheelTool.Highlighter, "Textmarker", "IconMarker"), (WheelTool.Eraser, "Radierer", "IconEraser"), (WheelTool.Lasso, "Auswählen", "IconLasso"),
+        (WheelTool.Hand, "Bewegen", "IconMove"), (WheelTool.Objects, "Objekte", "IconObject"),
     ];
 
+    public static string NameOf(WheelTool tool) => Tools[(int)tool].Name;
+
     private IReadOnlyList<(uint Rgb, string Name)> _colors = [];
+    /// <summary>Werkzeuge im Ring, im Uhrzeigersinn ab oben links.</summary>
+    private IReadOnlyList<WheelTool> _order = WheelGeometry.ToolOrder;
+    private bool _canUndo, _canRedo;
     private WheelTool _tool;
     private InkKind? _kind;
     private ToolSetting? _setting;
@@ -40,7 +48,7 @@ public sealed class ToolWheel : FrameworkElement
     public event Action<uint>? ColorChosen;
     /// <summary>Neue Strichstärke in mm, vom Bogenregler oder einer Stufe.</summary>
     public event Action<double>? WidthChosen;
-    public event Action? CenterTapped, CloseTapped;
+    public event Action? CenterTapped, CloseTapped, UndoTapped, RedoTapped;
 
     public ToolWheel()
     {
@@ -61,6 +69,25 @@ public sealed class ToolWheel : FrameworkElement
     public ToolSetting? Setting => _setting;
     /// <summary>Für Tests: das gerade hervorgehobene Ziel.</summary>
     public WheelHit? HoverTarget => _hover;
+
+    public IReadOnlyList<WheelTool> Order => _order;
+
+    /// <summary>Sechs Werkzeuge im Whiteboard Mode, acht in der normalen Ansicht (ab 0.20.0).</summary>
+    public void SetTools(IReadOnlyList<WheelTool> order)
+    {
+        if (_order == order) return;
+        _order = order;
+        _hover = null;
+        InvalidateVisual();
+    }
+
+    /// <summary>Ob Rückgängig und Wiederholen gerade etwas tun; sonst sind die Knöpfe blass und gesperrt.</summary>
+    public void SetHistory(bool canUndo, bool canRedo)
+    {
+        if ((_canUndo, _canRedo) == (canUndo, canRedo)) return;
+        (_canUndo, _canRedo) = (canUndo, canRedo);
+        InvalidateVisual();
+    }
 
     /// <summary>Das Rad zeigt die neun Farben der Werkzeugmenüs; Rgb ohne Deckkraft.</summary>
     public void SetColors(IReadOnlyList<(uint Rgb, string Name)> colors)
@@ -91,10 +118,13 @@ public sealed class ToolWheel : FrameworkElement
     }
 
     public static Point CenterPoint => new(G.Radius, G.Radius);
-    public static Point ToolPoint(WheelTool tool) => Spot(G.ToolAngle(tool), (G.ToolInner + G.ToolOuter) / 2);
+    public static Point ToolPoint(WheelTool tool) => ToolPoint(tool, G.ToolOrder);
+    public static Point ToolPoint(WheelTool tool, IReadOnlyList<WheelTool> order) => Spot(G.ToolAngle(tool, order), (G.ToolInner + G.ToolOuter) / 2);
     public static Point ColorPoint(int index) => Spot(G.ColorAngle(index), G.OuterMid);
     public static Point WidthPoint(int index) => Spot(G.WidthAngle(index), G.OuterMid);
     public static Point ClosePoint => Spot(G.CloseAngle, G.OuterMid);
+    public static Point UndoPoint => Spot(G.UndoAngle, G.OuterMid);
+    public static Point RedoPoint => Spot(G.RedoAngle, G.OuterMid);
     public static Point ArcPoint(double fraction) => Spot(G.ArcAngle(fraction), G.ArcTrack);
 
     // --- Eingabe ---
@@ -123,6 +153,8 @@ public sealed class ToolWheel : FrameworkElement
         var usable = hit.Part switch
         {
             WheelPart.Tool or WheelPart.Close or WheelPart.Center => true,
+            WheelPart.Undo => _canUndo,
+            WheelPart.Redo => _canRedo,
             WheelPart.Arc or WheelPart.Width => Writing,
             WheelPart.Color => Writing && hit.Index < _colors.Count,
             _ => false,
@@ -202,7 +234,7 @@ public sealed class ToolWheel : FrameworkElement
         if (e.StylusDevice is null) Cancel();
     }
 
-    private static WheelHit HitAt(Point p) => G.HitTest(p.X - G.Radius, p.Y - G.Radius);
+    private WheelHit HitAt(Point p) => G.HitTest(p.X - G.Radius, p.Y - G.Radius, _order);
 
     private bool Writing => _kind is not null && _setting is not null;
 
@@ -240,6 +272,8 @@ public sealed class ToolWheel : FrameworkElement
         {
             case WheelPart.Tool: ToolChosen?.Invoke((WheelTool)hit.Index); break;
             case WheelPart.Close: CloseTapped?.Invoke(); break;
+            case WheelPart.Undo when _canUndo: UndoTapped?.Invoke(); break;
+            case WheelPart.Redo when _canRedo: RedoTapped?.Invoke(); break;
             case WheelPart.Center: CenterTapped?.Invoke(); break;
             case WheelPart.Color when Writing && hit.Index < _colors.Count: ColorChosen?.Invoke(_colors[hit.Index].Rgb); break;
             case WheelPart.Width when Writing: WidthChosen?.Invoke(G.WidthSteps(_kind!.Value)[hit.Index]); break;
@@ -269,21 +303,23 @@ public sealed class ToolWheel : FrameworkElement
         dc.DrawEllipse(Brushes.White, line, center, G.ToolOuter, G.ToolOuter);
 
         // Werkzeugsegmente; das aktive grün, ein gerade gedrücktes hellgrün
-        foreach (var (tool, name, icon) in Tools)
+        var half = G.SegmentAngle(_order) / 2;
+        foreach (var tool in _order)
         {
+            var (_, name, icon) = Tools[(int)tool];
             var index = (int)tool;
-            var angle = G.ToolAngle(tool);
+            var angle = G.ToolAngle(tool, _order);
             var active = tool == _tool;
             var pressed = _press is { Part: WheelPart.Tool } p && p.Index == index;
             var hovered = Hovered(WheelPart.Tool, index);
             var fill = active ? (hovered ? Res("AccentHover") : accent) : pressed ? Res("Press") : hovered ? Res("AccentTile") : Brushes.White;
-            dc.DrawGeometry(fill, new Pen(Res("Line"), 1), Sector(angle - 30 + 1.2, angle + 30 - 1.2, G.ToolInner, G.ToolOuter));
+            dc.DrawGeometry(fill, new Pen(Res("Line"), 1), Sector(angle - half + 1.2, angle + half - 1.2, G.ToolInner, G.ToolOuter));
             var ink = active ? Brushes.White : Res("Ink");
             // Symbol und Name übereinander, waagerecht um die Mitte des Segments. Der Name liegt auf der Seite zur Radmitte hin,
             // wo das Segment breiter ist: oben unter dem Symbol, unten über dem Symbol.
             var (iconAt, labelAt) = SegmentSpots(angle);
             DrawIcon(dc, icon, iconAt, 24, ink);
-            DrawFitted(dc, name, labelAt, 13, 9.5, ink, active ? FontWeights.SemiBold : FontWeights.Normal, dpi, q => InSegment(q, angle));
+            DrawFitted(dc, name, labelAt, 13, 9.5, ink, active ? FontWeights.SemiBold : FontWeights.Normal, dpi, q => InSegment(q, angle, half));
         }
 
         // Bogenregler für die Strichstärke
@@ -349,11 +385,26 @@ public sealed class ToolWheel : FrameworkElement
         var closeHovered = Hovered(WheelPart.Close);
         dc.DrawEllipse(closePressed ? Res("Press") : closeHovered ? Res("AccentTile") : Res("Frame"), new Pen(closeHovered ? accent : Res("MutedInk"), closeHovered ? 2 : 1.2), closeAt, 20, 20);
         DrawIcon(dc, "IconClose", closeAt, 26, Res("Ink"));
+
+        DrawRoundButton(dc, WheelPart.Undo, UndoPoint, "IconUndo", _canUndo);
+        DrawRoundButton(dc, WheelPart.Redo, RedoPoint, "IconRedo", _canRedo);
+    }
+
+    /// <summary>Runder Knopf auf dem Außenring wie das X; gesperrt blass und ohne Hervorhebung.</summary>
+    private void DrawRoundButton(DrawingContext dc, WheelPart part, Point at, string icon, bool enabled)
+    {
+        var accent = Res("Accent");
+        var pressed = enabled && _press is { } p && p.Part == part;
+        var hovered = enabled && Hovered(part);
+        dc.PushOpacity(enabled ? 1 : 0.3);
+        dc.DrawEllipse(pressed ? Res("Press") : hovered ? Res("AccentTile") : Res("Frame"), new Pen(hovered ? accent : Res("MutedInk"), hovered ? 2 : 1.2), at, 20, 20);
+        DrawIcon(dc, icon, at, 24, Res("Ink"));
+        dc.Pop();
     }
 
     private void DrawCenter(DrawingContext dc, double dpi)
     {
-        var name = Tools[(int)_tool].Name;
+        var name = NameOf(_tool);
         var accent = Res("Accent");
         var muted = Res("MutedInk");
         if (!Writing)
@@ -424,7 +475,7 @@ public sealed class ToolWheel : FrameworkElement
             && DistanceToRay(r, a, center - halfWidth) >= TextMargin && DistanceToRay(r, a, center + halfWidth) >= TextMargin;
     }
 
-    public static bool InSegment(Point q, double angle) => InSector(q, angle, 30, G.ToolInner, G.ToolOuter);
+    public static bool InSegment(Point q, double angle, double halfWidth = 30) => InSector(q, angle, halfWidth, G.ToolInner, G.ToolOuter);
     public static bool InWidthCell(Point q, double angle) => InSector(q, angle, G.WidthStep / 2, G.OuterInner, G.Radius);
     public static bool InCenter(Point q) => Polar(q).R <= G.CenterRadius - TextMargin;
 
@@ -469,10 +520,11 @@ public sealed class ToolWheel : FrameworkElement
             var (f, box) = FitText(text, at, size, min, weight, dpi, inside);
             result.Add((text, box, f.Height > 0 ? box.Height / 1.2 : 0, Fits(box, inside)));
         }
-        foreach (var (tool, name, _) in Tools)
+        var half = G.SegmentAngle(_order) / 2;
+        foreach (var tool in _order)
         {
-            var angle = G.ToolAngle(tool);
-            Add(name, SegmentSpots(angle).Label, 13, 9.5, tool == _tool ? FontWeights.SemiBold : FontWeights.Normal, q => InSegment(q, angle));
+            var angle = G.ToolAngle(tool, _order);
+            Add(NameOf(tool), SegmentSpots(angle).Label, 13, 9.5, tool == _tool ? FontWeights.SemiBold : FontWeights.Normal, q => InSegment(q, angle, half));
         }
         if (_kind is { } k)
             for (var i = 0; i < G.WidthCount; i++)
@@ -484,14 +536,14 @@ public sealed class ToolWheel : FrameworkElement
         if (Writing)
         {
             var lines = CenterLines(_setting!);
-            Add(Tools[(int)_tool].Name, new Point(G.Radius, G.Radius + lines.NameY), 15, 11, FontWeights.SemiBold, InCenter);
+            Add(NameOf(_tool), new Point(G.Radius, G.Radius + lines.NameY), 15, 11, FontWeights.SemiBold, InCenter);
             Add(Millimetres(_setting!.WidthMm), new Point(G.Radius, G.Radius + lines.WidthY), 15, 11, FontWeights.Normal, InCenter);
             Add("●  " + lines.Color, new Point(G.Radius, G.Radius + lines.ColorY), 13, 10, FontWeights.Normal, InCenter);
             if (!_setting.Pressure) Add("ohne Druck", new Point(G.Radius, G.Radius + lines.PressureY), 12, 10, FontWeights.Normal, InCenter);
         }
         else
         {
-            Add(Tools[(int)_tool].Name, new Point(G.Radius, G.Radius - 16), 16, 11, FontWeights.SemiBold, InCenter);
+            Add(NameOf(_tool), new Point(G.Radius, G.Radius - 16), 16, 11, FontWeights.SemiBold, InCenter);
             Add("Einstellungen", new Point(G.Radius, G.Radius + 21), 13, 10, FontWeights.Normal, InCenter);
         }
         return result;

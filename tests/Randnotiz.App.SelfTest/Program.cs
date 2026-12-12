@@ -34,6 +34,9 @@ public static class Program
         app.Startup += async (_, _) =>
         {
             app.DispatcherUnhandledException += (_, a) => { a.Handled = true; _unhandled.Add(a.Exception); };
+            // Ein Tooltip ist ein eigenes Fenster und scheitert unter Wine am Testtablett (PenContexts.Enable). Ab 0.20.0 haben auch
+            // Rückgängig und Wiederholen einen Tooltip und werden in vielen Tests angetippt; darum für alle Läufe unterdrückt.
+            EventManager.RegisterClassHandler(typeof(FrameworkElement), ToolTipService.ToolTipOpeningEvent, new ToolTipEventHandler((_, e) => e.Handled = true));
             if (args.Length > 1 && args[1] == "werkzeuge")
             {
                 // Schneller Lauf nur für die Schreibwerkzeuge
@@ -90,10 +93,18 @@ public static class Program
                 app.Shutdown();
                 return;
             }
+            if (args.Length > 1 && args[1] == "werkzeugrad")
+            {
+                // Werkzeugrad statt Leiste (ab 0.20.0), mit Whiteboard Mode; braucht wie dieser einen Fenstermanager
+                try { await WheelModeUiTests.Run(_out); Check(_unhandled.Count == 0, "kein unbehandelter Fehler: " + string.Join(" | ", _unhandled.Select(x => x.Message))); code = 0; Console.WriteLine("SELFTEST OK"); }
+                catch (Exception e) { Console.WriteLine("SELFTEST FEHLER\n" + e + "\nUnbehandelt: " + string.Join("\n", _unhandled)); }
+                app.Shutdown();
+                return;
+            }
             if (args.Length > 1 && args[1] == "whiteboard")
             {
                 // Whiteboard Mode; braucht einen Fenstermanager (wine-lauf.sh startet Openbox) und läuft deshalb immer als eigener Lauf
-                try { await WhiteboardUiTests.Run(_out); await RulerUiTests.Run(_out); await ShapeUiTests.Run(_out); Check(_unhandled.Count == 0, "kein unbehandelter Fehler: " + string.Join(" | ", _unhandled.Select(x => x.Message))); code = 0; Console.WriteLine("SELFTEST OK"); }
+                try { await WhiteboardUiTests.Run(_out); await RulerUiTests.Run(_out); await ShapeUiTests.Run(_out); await WheelModeUiTests.Run(_out); Check(_unhandled.Count == 0, "kein unbehandelter Fehler: " + string.Join(" | ", _unhandled.Select(x => x.Message))); code = 0; Console.WriteLine("SELFTEST OK"); }
                 catch (Exception e) { Console.WriteLine("SELFTEST FEHLER\n" + e + "\nUnbehandelt: " + string.Join("\n", _unhandled)); }
                 app.Shutdown();
                 return;

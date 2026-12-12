@@ -12,7 +12,23 @@
     </StackPanel>
     <ScrollViewer VerticalScrollBarVisibility="Auto" PanningMode="VerticalOnly" Focusable="False">
       <StackPanel MaxWidth="1100" HorizontalAlignment="Stretch">
-        <TextBlock Style="{StaticResource PageTitle}" Text="Sicherung und Wiederherstellung" TextWrapping="Wrap" Margin="4,16,0,24" />
+        <!-- ab 0.20.0: Werkzeugleiste oder Werkzeugrad in der normalen Ansicht -->
+        <TextBlock Style="{StaticResource PageTitle}" Text="Bedienung" TextWrapping="Wrap" Margin="4,16,0,24" />
+        <Border Style="{StaticResource Card}" Padding="20" Margin="0,0,0,16">
+          <DockPanel>
+            <Border DockPanel.Dock="Left" Style="{StaticResource BackupIcon}"><Viewbox Width="38" Height="38"><Path Style="{StaticResource Icon}" Data="{StaticResource IconPen}" Stroke="{StaticResource Accent}" /></Viewbox></Border>
+            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+              <RadioButton x:Name="ToolbarChoice" Style="{StaticResource Choice}" GroupName="Tools" Content="Werkzeugleiste" Checked="OnToolChoice" MinWidth="200" BorderBrush="{StaticResource Line}" BorderThickness="1" Margin="0,0,8,0" />
+              <RadioButton x:Name="WheelChoice" Style="{StaticResource Choice}" GroupName="Tools" Content="Werkzeugrad" Checked="OnToolChoice" MinWidth="200" BorderBrush="{StaticResource Line}" BorderThickness="1" />
+            </WrapPanel>
+            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+              <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="Werkzeuge in der Notiz" />
+              <TextBlock x:Name="ToolChoiceHint" Style="{StaticResource SmallText}" TextWrapping="Wrap" />
+            </StackPanel>
+          </DockPanel>
+        </Border>
+
+        <TextBlock Style="{StaticResource PageTitle}" Text="Sicherung und Wiederherstellung" TextWrapping="Wrap" Margin="4,32,0,24" />
 
         <Border Style="{StaticResource Card}" Padding="20" Margin="0,0,0,16">
           <DockPanel>

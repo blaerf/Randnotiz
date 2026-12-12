@@ -6,14 +6,19 @@ using Randnotiz.Core;
 
 namespace Randnotiz.App;
 
-/// <summary>Einstellungen: Sicherung und Wiederherstellung, Version der laufenden App.</summary>
+/// <summary>Einstellungen: Bedienung (ab 0.20.0), Sicherung und Wiederherstellung, Version der laufenden App.</summary>
 public partial class SettingsView : UserControl
 {
+    private readonly ToolSettings _tools;
+
     public event Action? BackRequested, BackupRequested, RestoreRequested;
 
-    public SettingsView()
+    public SettingsView(ToolSettings tools)
     {
         InitializeComponent();
+        _tools = tools;
+        (tools.UseWheel ? WheelChoice : ToolbarChoice).IsChecked = true;
+        ShowToolChoiceHint();
         var version = Running;
         VersionText.Text = version.ToString();
         var architecture = RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant() switch { "arm64" => "ARM64", var other => other };
@@ -24,6 +29,19 @@ public partial class SettingsView : UserControl
     public static AppVersion Running => AppVersion.Parse(
         typeof(SettingsView).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
         ?? typeof(SettingsView).Assembly.GetName().Version?.ToString(3) ?? "unbekannt");
+
+    /// <summary>Werkzeugleiste oder Werkzeugrad; gilt ab der nächsten geöffneten Notiz (Einstellungen erreicht man nur aus der Übersicht).</summary>
+    private void OnToolChoice(object s, RoutedEventArgs e)
+    {
+        if (_tools is null) return; // während InitializeComponent
+        _tools.SetUseWheel(WheelChoice.IsChecked == true);
+        ShowToolChoiceHint();
+    }
+
+    private void ShowToolChoiceHint()
+        => ToolChoiceHint.Text = _tools.UseWheel
+            ? "Keine Werkzeugleiste: Werkzeuge, Farben und Stärken im Rad. Es öffnet sich mit dem Knopf unten rechts oder wenn du den Stift lange aufsetzt."
+            : "Werkzeuge in der Leiste unter dem Titel. Das Rad gibt es dann nur im Whiteboard Mode.";
 
     private void OnBack(object s, RoutedEventArgs e) => BackRequested?.Invoke();
     private void OnBackup(object s, RoutedEventArgs e) => BackupRequested?.Invoke();

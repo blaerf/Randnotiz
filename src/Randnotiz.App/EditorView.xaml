@@ -18,7 +18,8 @@
           <TextBlock DockPanel.Dock="Right" x:Name="Status" Style="{StaticResource SmallText}" VerticalAlignment="Center" TextAlignment="Right" Margin="12,0" MinWidth="130" />
           <TextBox x:Name="TitleBox" FontSize="21" FontWeight="SemiBold" MinHeight="56" MinWidth="120" Padding="8,0" VerticalContentAlignment="Center" Background="Transparent" BorderThickness="0" MaxLength="200" LostKeyboardFocus="OnTitleDone" KeyDown="OnTitleKey" AutomationProperties.Name="Titel" />
         </DockPanel>
-        <WrapPanel HorizontalAlignment="Right">
+        <!-- Werkzeugzeile; mit Werkzeugrad statt Leiste (Einstellungen, ab 0.20.0) ausgeblendet -->
+        <WrapPanel x:Name="ToolRow" HorizontalAlignment="Right">
           <RadioButton x:Name="PenTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconPen}" Checked="OnTool" PreviewMouseLeftButtonDown="OnWritingToolPress" Click="OnWritingToolClick" ToolTip="Noch einmal tippen: Stift einstellen" AutomationProperties.Name="Stift">
             <StackPanel Orientation="Horizontal"><TextBlock Text="Stift" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="2,0,-8,0" /></StackPanel>
           </RadioButton>
@@ -36,7 +37,9 @@
           <RadioButton x:Name="HandTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconMove}" Content="Blatt bewegen" Checked="OnTool" />
           <RadioButton x:Name="ObjectTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconObject}" Content="Objekte" ToolTip="Bilder und PDF-Seiten verschieben, skalieren, löschen" Checked="OnTool" />
           <Border Width="1" Background="#AEB7BE" Margin="10,14" />
-          <Button x:Name="UndoButton" Style="{StaticResource Flat}" Tag="{StaticResource IconUndo}" Content="Rückgängig" Click="OnUndo" IsEnabled="False" />
+          <!-- ab 0.20.0 nur Symbole, damit „Wiederholen“ ohne zweite Zeile daneben passt -->
+          <Button x:Name="UndoButton" Style="{StaticResource Flat}" Tag="{StaticResource IconUndo}" Click="OnUndo" IsEnabled="False" ToolTip="Rückgängig (Strg+Z)" AutomationProperties.Name="Rückgängig" />
+          <Button x:Name="RedoButton" Style="{StaticResource Flat}" Tag="{StaticResource IconRedo}" Click="OnRedo" IsEnabled="False" ToolTip="Wiederholen (Strg+Y)" AutomationProperties.Name="Wiederholen" />
         </WrapPanel>
       </StackPanel>
     </Border>
@@ -121,7 +124,21 @@
       <!-- Lineal (ab 0.16.0): Hilfsmittel über dem Blatt, nimmt nur an seinen Griffen Eingaben an; unter dem Werkzeugrad -->
       <local:RulerOverlay x:Name="Ruler" />
 
-      <!-- Werkzeugrad im Whiteboard Mode (ab 0.13.0); geschlossen geht jede Berührung durch zur Notiz -->
+      <!-- Nur mit Werkzeugrad statt Leiste (ab 0.20.0): unten rechts Rückgängig, Wiederholen und der Werkzeugknopf.
+           Der Knopf zeigt Werkzeug und Farbe und öffnet das Rad; so findet man es auch ohne langen Druck, mit Finger und Maus. -->
+      <Border x:Name="WheelDock" Style="{StaticResource PopupCard}" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,30,26" Padding="4" CornerRadius="12">
+        <StackPanel Orientation="Horizontal">
+          <Button x:Name="DockUndoButton" Style="{StaticResource Flat}" Tag="{StaticResource IconUndo}" Click="OnUndo" IsEnabled="False" ToolTip="Rückgängig (Strg+Z)" AutomationProperties.Name="Rückgängig" />
+          <Button x:Name="DockRedoButton" Style="{StaticResource Flat}" Tag="{StaticResource IconRedo}" Click="OnRedo" IsEnabled="False" ToolTip="Wiederholen (Strg+Y)" AutomationProperties.Name="Wiederholen" />
+          <Border Width="1" Background="{StaticResource Line}" Margin="4,10" />
+          <Button x:Name="ToolKnob" Style="{StaticResource Flat}" Background="{StaticResource AccentSoft}" Click="OnToolKnob" ToolTip="Werkzeugrad öffnen (auch: Stift lange aufsetzen)" AutomationProperties.Name="Werkzeugrad">
+            <Ellipse x:Name="ToolKnobColor" Width="18" Height="18" Stroke="#46000000" StrokeThickness="1" />
+          </Button>
+        </StackPanel>
+      </Border>
+
+      <!-- Werkzeugrad im Whiteboard Mode (ab 0.13.0), mit Werkzeugrad statt Leiste auch in der normalen Ansicht (ab 0.20.0);
+           geschlossen geht jede Berührung durch zur Notiz -->
       <local:WhiteboardOverlay x:Name="Whiteboard" Visibility="Collapsed" />
 
       <!-- Ein Menü für alle Schreibwerkzeuge; es zeigt die Werte des gewählten -->

@@ -49,6 +49,9 @@ public partial class EditorView : UserControl
     private (NotePage Page, double Scale)? _drawnBackground;
     private bool _closed, _saveFailed, _updatingPageList;
     private bool _whiteboard;
+    /// <summary>Werkzeugrad statt Werkzeugleiste in der normalen Ansicht (Einstellung, ab 0.20.0). Gilt für die ganze Lebenszeit der Ansicht;
+    /// die Einstellung lässt sich nur in der Übersicht ändern und wirkt beim nächsten Öffnen einer Notiz.</summary>
+    private readonly bool _useWheel;
     /// <summary>Langer Druck mit der Stiftspitze neben dem Blatt (grauer Bereich) im Whiteboard Mode.</summary>
     private readonly HoldWatcher _deskHold = new();
 
@@ -65,11 +68,13 @@ public partial class EditorView : UserControl
     public bool IsClosed => _closed;
     public bool BackgroundReady { get; private set; }
     public bool IsWhiteboard => _whiteboard;
+    public bool UsesWheel => _useWheel;
 
     public EditorView(NoteStore store, Note note, ToolSettings tools, InkClipboard clipboard)
     {
         InitializeComponent();
         _tools = tools;
+        _useWheel = tools.UseWheel;
         _clipboard = clipboard;
         _editor = new NoteEditor(note);
         _saver = new AutoSaver(store, _editor);
@@ -85,7 +90,7 @@ public partial class EditorView : UserControl
         {
             Status.Text = "Wird gespeichert …";
             _saveTimer.Start();
-            UndoButton.IsEnabled = _editor.CanUndo;
+            ShowHistory();
             if (page is null) return;
             if (page == Surface.Page)
             {
@@ -101,7 +106,7 @@ public partial class EditorView : UserControl
         Surface.DismissRequested += CloseMenus;
         Surface.SelectedObjectChanged += ShowObjectHint;
         Surface.SelectedStrokesChanged += () => { _selectionMessage = null; ShowSelectionHint(); };
-        Surface.GestureEnded += () => UndoButton.IsEnabled = _editor.CanUndo;
+        Surface.GestureEnded += ShowHistory;
         Surface.PanRequested += d =>
         {
             Scroller.ScrollToHorizontalOffset(Scroller.HorizontalOffset - d.X);
@@ -111,6 +116,7 @@ public partial class EditorView : UserControl
         WireToolWheel();
         WireRuler();
         WireShapes();
+        if (_useWheel) UseWheelInsteadOfToolbar();
 
         TitleBox.Text = note.Title;
         CreateSwatches();
@@ -153,7 +159,7 @@ public partial class EditorView : UserControl
         catch (Exception e)
         {
             _saveFailed = true;
-            Whiteboard.ShowSaveProblem(true); // im Whiteboard Mode ist die Statuszeile ausgeblendet
+            Whiteboard.ShowSaveProblem(_whiteboard); // im Whiteboard Mode ist die Statuszeile ausgeblendet
             Status.Text = "Nicht gespeichert!";
             Status.ToolTip = e.Message;
             if (!_closed) _saveTimer.Start(); // erneut versuchen
@@ -265,7 +271,7 @@ public partial class EditorView : UserControl
         var index = Note.Pages.IndexOf(page);
         Surface.ClearSelection();
         _editor.RemoveTrashedPage(page, replacement);
-        UndoButton.IsEnabled = _editor.CanUndo;
+        ShowHistory();
         ShowPage(Math.Min(index, Note.Pages.Count - 1));
         TrashHint.Text = replacement is null
             ? $"Seite {entry.PageNumber} liegt im Papierkorb. Wiederherstellen: Übersicht › Papierkorb."
@@ -530,6 +536,7 @@ public partial class EditorView : UserControl
         Surface.SetPen(kind, setting.Argb, (float)(setting.WidthMm * UnitsPerMillimeter), setting.Pressure);
         ShowValues(setting);
         ShowWheel();
+        ShowToolKnob();
     }
 
     // Regler lassen das Menü offen: Man stellt oft Stärke und Deckkraft nacheinander ein.
@@ -608,6 +615,7 @@ public partial class EditorView : UserControl
             : InkTool.Pen;
         ShowHintBars();
         ShowWheel();
+        ShowToolKnob();
         ShowObjectHint();
         _selectionMessage = null;
         ShowSelectionHint();
@@ -641,6 +649,7 @@ public partial class EditorView : UserControl
         if (TitleBox.IsKeyboardFocusWithin) Keyboard.ClearFocus();
         Header.Visibility = Visibility.Collapsed;
         Sidebar.Visibility = Visibility.Collapsed;
+        WheelDock.Visibility = Visibility.Collapsed; // die Zeichenfläche bleibt frei
         ShowHintBars();
         Whiteboard.Close();
         Whiteboard.ShowSaveProblem(_saveFailed);
@@ -661,9 +670,14 @@ public partial class EditorView : UserControl
         CloseMenus();
         _whiteboard = false;
         _deskHold.Stop();
-        Surface.HoldOpensWheel = false;
-        Desk.ClearValue(Stylus.IsPressAndHoldEnabledProperty);
-        Whiteboard.Visibility = Visibility.Collapsed;
+        Whiteboard.ShowSaveProblem(false); // die Statuszeile ist wieder zu sehen
+        if (_useWheel) UseWheelInsteadOfToolbar();
+        else
+        {
+            Surface.HoldOpensWheel = false;
+            Desk.ClearValue(Stylus.IsPressAndHoldEnabledProperty);
+            Whiteboard.Visibility = Visibility.Collapsed;
+        }
         Header.Visibility = Visibility.Visible;
         Sidebar.Visibility = Visibility.Visible;
         ShowHintBars();
@@ -685,6 +699,61 @@ public partial class EditorView : UserControl
 
     public bool IsWheelOpen => Whiteboard.IsOpen;
 
+    /// <summary>Im Whiteboard Mode gibt es das Rad immer, in der normalen Ansicht nur mit Werkzeugrad statt Leiste.</summary>
+    private bool WheelAvailable => _whiteboard || _useWheel;
+
+    // --- Werkzeugrad statt Werkzeugleiste (ab 0.20.0) ---
+    // Die Titelzeile mit allem, was die Notiz betrifft (Einfügen, Papier, Exportieren, Ansicht, Whiteboard Mode), bleibt.
+    // Es entfällt nur die Werkzeugzeile: Werkzeuge und ihre Einstellungen stecken im Rad, das hier acht Werkzeuge hat
+    // (zusätzlich „Bewegen“ und „Objekte“). Hinweisleisten für Auswahl und Objekte erscheinen wie bisher, mit Kopieren, Zuschneiden usw.
+    // Unten rechts bleiben Rückgängig, Wiederholen und der Werkzeugknopf, der das Rad öffnet.
+
+    private void UseWheelInsteadOfToolbar()
+    {
+        ToolRow.Visibility = Visibility.Collapsed;
+        WheelDock.Visibility = Visibility.Visible;
+        Whiteboard.Close();
+        Whiteboard.Visibility = Visibility.Visible;
+        Surface.HoldOpensWheel = true;
+        // Kein Rechtsklick-Halten von Windows neben dem Blatt, damit der lange Druck dort das Rad öffnet (wie im Whiteboard Mode).
+        Stylus.SetIsPressAndHoldEnabled(Desk, false);
+        ShowToolKnob();
+    }
+
+    /// <summary>Der Werkzeugknopf zeigt das Symbol des aktiven Werkzeugs und bei Schreibwerkzeugen daneben dessen Farbe.</summary>
+    private void ShowToolKnob()
+    {
+        if (ToolKnob is null || !_useWheel) return;
+        var tool = CurrentWheelTool();
+        ToolKnob.Tag = FindResource(ToolWheel.Tools[(int)tool].Icon);
+        AutomationProperties.SetName(ToolKnob, "Werkzeugrad, " + ToolWheel.NameOf(tool));
+        if (CheckedWritingTool() is { } kind)
+        {
+            ToolKnobColor.Fill = new SolidColorBrush(InkSurface.ToColor(0xFF000000 | _tools[kind].Rgb));
+            ToolKnob.Content = ToolKnobColor;
+        }
+        else ToolKnob.Content = null;
+    }
+
+    /// <summary>Werkzeugknopf: öffnet das Rad über dem Knopf (es rückt so weit nach innen, dass es ganz zu sehen ist).</summary>
+    private void OnToolKnob(object s, RoutedEventArgs e)
+    {
+        FinishInput();
+        var center = ToolKnob.TranslatePoint(new Point(ToolKnob.ActualWidth / 2, ToolKnob.ActualHeight / 2), Whiteboard);
+        OpenWheel(center);
+    }
+
+    /// <summary>Für Tests: Mitte des Werkzeugknopfs.</summary>
+    public FrameworkElement ToolKnobButton => ToolKnob;
+
+    /// <summary>Rückgängig und Wiederholen: Knöpfe in Leiste und Werkzeugblock sowie im Rad.</summary>
+    private void ShowHistory()
+    {
+        UndoButton.IsEnabled = DockUndoButton.IsEnabled = _editor.CanUndo;
+        RedoButton.IsEnabled = DockRedoButton.IsEnabled = _editor.CanRedo;
+        Whiteboard.Wheel.SetHistory(_editor.CanUndo, _editor.CanRedo);
+    }
+
     private void WireToolWheel()
     {
         var wheel = Whiteboard.Wheel;
@@ -699,7 +768,15 @@ public partial class EditorView : UserControl
             Whiteboard.ShowDetails(!Whiteboard.DetailsOpen);
             ShowWheel();
         };
-        wheel.CloseTapped += LeaveWhiteboard;
+        // X: im Whiteboard Mode zurück zur normalen Ansicht, dort schließt es nur das Rad.
+        wheel.CloseTapped += () =>
+        {
+            if (_whiteboard) LeaveWhiteboard();
+            else CloseWheel();
+        };
+        // Rückgängig und Wiederholen lassen das Rad offen: Man tippt oft mehrmals.
+        wheel.UndoTapped += () => { Undo(); ShowWheel(); };
+        wheel.RedoTapped += () => { Redo(); ShowWheel(); };
         Whiteboard.Dismissed += CloseWheel;
         Whiteboard.OpacitySlider.ValueChanged += (_, e) => ChangeSetting(t => t with { Opacity = (int)Math.Round(e.NewValue) });
         Whiteboard.PressureSwitch.Checked += (_, _) => ChangeSetting(t => t with { Pressure = true });
@@ -721,11 +798,20 @@ public partial class EditorView : UserControl
 
     /// <summary>Kontakte auf dem Blatt wertet die Schreibfläche selbst aus, solche auf dem offenen Rad dessen Ebene,
     /// solche auf einem Griff des Lineals das Lineal (ein ruhig gehaltener Griff öffnet also kein Rad).</summary>
-    private bool OnDesk(object source) => source is DependencyObject d && !Surface.IsAncestorOf(d) && d != Surface && !Whiteboard.IsAncestorOf(d) && d != Whiteboard && d != Ruler;
+    private bool OnDesk(object source) => source is DependencyObject d && !Surface.IsAncestorOf(d) && d != Surface && !Whiteboard.IsAncestorOf(d) && d != Whiteboard && d != Ruler
+        && !WheelDock.IsAncestorOf(d) && d != WheelDock && !InScrollBar(d);
+
+    /// <summary>Bildlaufleisten bedient man mit gehaltenem Stift; dort öffnet ein langer Druck kein Rad.</summary>
+    private static bool InScrollBar(DependencyObject d)
+    {
+        for (var current = d; current is not null; current = current is Visual ? VisualTreeHelper.GetParent(current) : LogicalTreeHelper.GetParent(current))
+            if (current is ScrollBar) return true;
+        return false;
+    }
 
     private void OnDeskStylusDown(object s, StylusDownEventArgs e)
     {
-        if (!_whiteboard || Whiteboard.IsOpen || e.Inverted || e.StylusDevice?.TabletDevice?.Type != TabletDeviceType.Stylus || !OnDesk(e.OriginalSource)) return;
+        if (!WheelAvailable || Whiteboard.IsOpen || e.Inverted || e.StylusDevice?.TabletDevice?.Type != TabletDeviceType.Stylus || !OnDesk(e.OriginalSource)) return;
         _deskHold.Start(e.GetPosition(Whiteboard));
     }
 
@@ -736,7 +822,9 @@ public partial class EditorView : UserControl
 
     private void OnDeskRightClick(object s, MouseButtonEventArgs e)
     {
-        if (!_whiteboard || e.StylusDevice is not null || Whiteboard.IsOpen) return;
+        if (!WheelAvailable || e.StylusDevice is not null || Whiteboard.IsOpen) return;
+        // Auf dem Werkzeugblock und den Bildlaufleisten bleibt der Rechtsklick, was er ist.
+        if (e.OriginalSource is DependencyObject d && (WheelDock.IsAncestorOf(d) || InScrollBar(d))) return;
         FinishInput();
         OpenWheel(e.GetPosition(Whiteboard));
         e.Handled = true;
@@ -745,8 +833,10 @@ public partial class EditorView : UserControl
     /// <summary>Öffnet das Rad möglichst mit der Mitte an dieser Stelle (Koordinaten der Radebene).</summary>
     public void OpenWheel(Point at)
     {
-        if (!_whiteboard || _closed) return;
+        if (!WheelAvailable || _closed) return;
         CloseMenus();
+        // Sechs Werkzeuge im Whiteboard Mode (Entscheidung vom 05.12.2026), acht in der normalen Ansicht ohne Leiste.
+        Whiteboard.Wheel.SetTools(_whiteboard ? WheelGeometry.ToolOrder : WheelGeometry.EditorToolOrder);
         Whiteboard.Open(at);
         ShowWheel();
     }
@@ -760,6 +850,8 @@ public partial class EditorView : UserControl
     private WheelTool CurrentWheelTool()
         => EraserTool.IsChecked == true ? WheelTool.Eraser
             : SelectTool.IsChecked == true ? WheelTool.Lasso
+            : HandTool.IsChecked == true ? WheelTool.Hand
+            : ObjectTool.IsChecked == true ? WheelTool.Objects
             : CheckedWritingTool() switch
             {
                 InkKind.Pencil => WheelTool.Pencil,
@@ -775,16 +867,17 @@ public partial class EditorView : UserControl
         var kind = CheckedWritingTool();
         var setting = kind is { } k ? _tools[k] : null;
         Whiteboard.Wheel.Show(CurrentWheelTool(), kind, setting, Whiteboard.DetailsOpen);
+        Whiteboard.Wheel.SetHistory(_editor.CanUndo, _editor.CanRedo);
         _showingTool = true;
         try
         {
             Whiteboard.RulerSwitch.IsChecked = Ruler.IsShown;
             Whiteboard.ShapesSwitch.IsChecked = _tools.Shapes;
-            // Radierer und Auswählen haben keine Einstellungen; ihr Feld zeigt nur Lineal und Formerkennung.
+            // Radierer, Auswählen, Bewegen und Objekte haben keine Einstellungen; ihr Feld zeigt nur Lineal und Formerkennung.
             Whiteboard.ToolRows.Visibility = setting is null ? Visibility.Collapsed : Visibility.Visible;
             if (setting is null)
             {
-                Whiteboard.DetailsTitle.Text = (EraserTool.IsChecked == true ? "Radierer" : "Auswählen") + ": keine Einstellungen";
+                Whiteboard.DetailsTitle.Text = ToolWheel.NameOf(CurrentWheelTool()) + ": keine Einstellungen";
                 return;
             }
             Whiteboard.DetailsTitle.Text = ToolName(kind!.Value) + ": Deckkraft und Druck";
@@ -804,6 +897,8 @@ public partial class EditorView : UserControl
         {
             WheelTool.Eraser => EraserTool,
             WheelTool.Lasso => SelectTool,
+            WheelTool.Hand => HandTool,
+            WheelTool.Objects => ObjectTool,
             WheelTool.Pencil => PencilTool,
             WheelTool.Fountain => FountainTool,
             WheelTool.Highlighter => HighlighterTool,
@@ -914,7 +1009,7 @@ public partial class EditorView : UserControl
         _editor.AddStrokes(page, copy);
         SelectTool.IsChecked = true;
         Surface.SelectStrokes(copy.Select(c => c.Id));
-        UndoButton.IsEnabled = _editor.CanUndo;
+        ShowHistory();
         if (!shrinks) return;
         _selectionMessage = "Die Kopie war größer als diese Seite und wurde verkleinert eingefügt.";
         ShowSelectionHint();
@@ -977,7 +1072,19 @@ public partial class EditorView : UserControl
         }
         Surface.ClearSelection();
         if (_editor.Undo() is { } page && page != Surface.Page) ShowPage(Note.Pages.IndexOf(page));
-        UndoButton.IsEnabled = _editor.CanUndo;
+        ShowHistory();
+    }
+
+    private void OnRedo(object s, RoutedEventArgs e) => Redo();
+
+    /// <summary>Holt den zuletzt zurückgenommenen Schritt wieder (ab 0.20.0) und zeigt seine Seite. Während des Zuschneidens nichts.</summary>
+    public void Redo()
+    {
+        FinishInput();
+        if (Surface.IsCropping) return;
+        Surface.ClearSelection();
+        if (_editor.Redo() is { } page && page != Surface.Page) ShowPage(Note.Pages.IndexOf(page));
+        ShowHistory();
     }
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
@@ -1003,8 +1110,13 @@ public partial class EditorView : UserControl
             e.Handled = true;
             return;
         }
-        if (e.Key != Key.Z || Keyboard.Modifiers != ModifierKeys.Control || TitleBox.IsKeyboardFocused) return;
-        Undo();
+        if (TitleBox.IsKeyboardFocused) return;
+        // Strg+Z: Rückgängig; Strg+Y oder Strg+Umschalt+Z: Wiederholen (ab 0.20.0)
+        var redo = e.Key == Key.Y && Keyboard.Modifiers == ModifierKeys.Control
+            || e.Key == Key.Z && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift);
+        if (redo) Redo();
+        else if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control) Undo();
+        else return;
         e.Handled = true;
     }
 
