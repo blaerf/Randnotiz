@@ -18,7 +18,7 @@ public sealed record LibraryScope(bool OnlyRecent, Guid? FolderId)
 /// <summary>Übersicht der Notizen und Unterordner mit Titelsuche über alle Notizen, als Kacheln oder als Liste.</summary>
 public partial class LibraryView : UserControl
 {
-    private const double MinCardWidth = 340;
+    private const double MinCardWidth = 280;
     private const int PreviewWidth = 400, PreviewRows = 240;
     private static readonly TimeSpan RecentSpan = TimeSpan.FromDays(7);
 
@@ -228,7 +228,7 @@ public partial class LibraryView : UserControl
         {
             var button = new Button
             {
-                Tag = FindResource("IconFolder"), MinHeight = 64, MaxWidth = 340,
+                Style = (Style)FindResource("CardButton"), Tag = FindResource("IconFolder"), MaxWidth = 340,
                 Content = new TextBlock { Text = child.Name, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 270 },
             };
             button.DataContext = child.Id; // für das Ziehen (ab 0.18.0)

@@ -40,7 +40,7 @@ internal static class PaperUiTests
 
         // Papier-Knopf mit dem Stift antippen
         var paperButton = Find<Button>(editor, "PaperButton");
-        Check(paperButton.ActualHeight >= 56 && paperButton.ActualWidth >= 56, "Papier-Knopf ist groß genug");
+        Check(paperButton.ActualHeight >= 48 && paperButton.ActualWidth >= 48, "Papier-Knopf ist groß genug");
         var undo = Find<Button>(editor, "UndoButton");
         Check(undo.TranslatePoint(new Point(0, 0), Find<RadioButton>(editor, "PenTool")).Y == 0, "Werkzeugleiste bleibt bei 1440 px in einer Zeile");
         Check(paperButton.TranslatePoint(new Point(0, 0), Find<Button>(editor, "ExportButton")).Y == 0, "Papier-Knopf steht in der Titelzeile neben „Exportieren“");
@@ -51,7 +51,7 @@ internal static class PaperUiTests
         foreach (var name in new[] { "PaperNone", "PaperLined", "PaperGrid", "PaperDots" })
         {
             var choice = Find<RadioButton>(editor, name);
-            Check(choice.ActualHeight >= 56 && choice.ActualWidth >= 90, $"{name} ist groß genug ({choice.ActualWidth:0} × {choice.ActualHeight:0})");
+            Check(choice.ActualHeight >= 48 && choice.ActualWidth >= 90, $"{name} ist groß genug ({choice.ActualWidth:0} × {choice.ActualHeight:0})");
         }
         Shot((FrameworkElement)menu.Child, "papier-1-menue-ohne");
 
@@ -184,7 +184,7 @@ internal static class PaperUiTests
         var exportMenu = Find<Popup>(editor, "ExportMenu");
         Find<Button>(editor, "ExportButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         await Settle();
-        Check(exportMenu.IsOpen && Find<Button>(editor, "ExportWithoutPaperButton").ActualHeight >= 56, "Exportieren fragt mit oder ohne Papiermuster");
+        Check(exportMenu.IsOpen && Find<Button>(editor, "ExportWithoutPaperButton").ActualHeight >= 48, "Exportieren fragt mit oder ohne Papiermuster");
         Shot(win, "papier-9-exportmenue");
         CloseMenu(editor);
         var papers = editor.Note.Pages.Select(p => p.Paper).ToList();
@@ -289,7 +289,7 @@ internal static class PaperUiTests
     {
         await WaitFor(() => Browse(win).Dialogs.Open?.FindName("WithPaper") is not null);
         await Settle();
-        Check(Part<Button>(win, "WithPaper").ActualHeight >= 56 && Part<Button>(win, "WithoutPaper").ActualHeight >= 56, "Frage nach dem Papiermuster mit großen Knöpfen");
+        Check(Part<Button>(win, "WithPaper").ActualHeight >= 48 && Part<Button>(win, "WithoutPaper").ActualHeight >= 48, "Frage nach dem Papiermuster mit großen Knöpfen");
         if (shot is not null) Shot(win, shot);
         pen.Tap(Part<Button>(win, answer));
         await Settle();

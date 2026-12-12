@@ -64,7 +64,7 @@ internal static class ExportTests
         pen.Tap(Find<Button>(library, "SelectButton"));
         await Settle();
         var export = Find<Button>(library, "ExportSelectionButton");
-        Check(export.IsVisible && !export.IsEnabled && export.ActualHeight >= 56, "ohne Auswahl ist der Export gesperrt");
+        Check(export.IsVisible && !export.IsEnabled && export.ActualHeight >= 48, "ohne Auswahl ist der Export gesperrt");
         Check(!Tile(win, ids.Broken).IsEnabled, "beschädigte Notiz ist nicht wählbar");
         pen.Tap(Tile(win, ids.TwinA));
         pen.Tap(Tile(win, ids.Rich));
@@ -103,7 +103,7 @@ internal static class ExportTests
         Check(dialog.Titles.SequenceEqual(["Übung: 1/2", "Einzeln", "Skript", "Übung: 1/2"]), "Liste zeigt die Notizen in der Reihenfolge der Auswahl");
         // Ab 0.18.0 per Ziehen: kurz halten, auf die obere Hälfte einer Zeile = davor, untere Hälfte der letzten = ans Ende
         Check(ObjectTests.Descendants<Button>(dialog).All(b => b.Name is "CancelButton" or "ConfirmButton"), "keine Verschiebeknöpfe mehr");
-        Check(OrderRows(dialog).All(r => r.ActualHeight >= 56), "Zeilen sind groß genug zum Greifen");
+        Check(OrderRows(dialog).All(r => r.ActualHeight >= 48), "Zeilen sind groß genug zum Greifen");
         await HoldAndDrag(pen, OrderRows(dialog)[0], OrderRows(dialog)[3], new Point(40, 30), hold: false);
         Check(dialog.Titles.SequenceEqual(["Übung: 1/2", "Einzeln", "Skript", "Übung: 1/2"]), "ohne Halten: Reihenfolge unverändert");
         await HoldAndDrag(pen, OrderRows(dialog)[0], OrderRows(dialog)[2], new Point(40, 8));
@@ -211,7 +211,7 @@ internal static class ExportTests
         var cancel = (Button)win.FindName("BusyCancelButton");
         await WaitFor(() => cancel.IsVisible);
         await Settle();
-        Check(cancel.ActualHeight >= 56, "Abbrechen ist während des Exports da und groß genug");
+        Check(cancel.ActualHeight >= 48, "Abbrechen ist während des Exports da und groß genug");
         Shot(win, "10h-laeuft");
         pen.Tap(cancel);
         await Settle();
@@ -321,7 +321,7 @@ internal static class ExportTests
     {
         await WaitFor(() => Browse(win).Dialogs.Open is MessageDialog);
         await Settle();
-        var actual = ObjectTests.Descendants<TextBlock>(Browse(win).Dialogs.Open!).First(t => t.FontSize == 26).Text;
+        var actual = ObjectTests.Descendants<TextBlock>(Browse(win).Dialogs.Open!).First(t => t.FontSize == 24).Text;
         if (shot is not null) Shot(win, shot);
         Check(actual == heading, $"Meldung „{heading}“ (war: {actual})");
         pen.Tap(Part<Button>(win, "CancelButton"));

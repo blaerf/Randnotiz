@@ -18,7 +18,7 @@ internal sealed class ObjectHandles : FrameworkElement
     /// <summary>Griffe des Zuschneiderahmens.</summary>
     public const double CropHandleRadius = 15;
 
-    private static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(0x05, 0x69, 0x5F));
+    private static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(0x00, 0x5F, 0xB8));
     /// <summary>Legt sich beim Zuschneiden über die ausgeblendeten Teile; sie bleiben erkennbar.</summary>
     private static readonly Brush Hidden = new SolidColorBrush(Color.FromArgb(0xA6, 0x30, 0x30, 0x30));
     private static readonly Geometry RotateIcon = Geometry.Parse("M19.5,12 A7.5,7.5 0 1 1 16.8,6.2 M18,2.5 V7 H13.5");

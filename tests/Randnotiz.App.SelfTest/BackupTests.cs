@@ -63,7 +63,7 @@ internal static class BackupTests
         await Settle();
         var settings = (SettingsView)Find<ContentControl>(Browse(win), "Section").Content;
         Check(Find<Button>(settings, "BackupButton").IsEnabled && Find<Button>(settings, "RestoreButton").IsEnabled
-            && Find<Button>(settings, "BackupButton").ActualHeight >= 56, "Sicherung und Wiederherstellung sind bedienbar und groß genug");
+            && Find<Button>(settings, "BackupButton").ActualHeight >= 48, "Sicherung und Wiederherstellung sind bedienbar und groß genug");
         Shot(win, "9a-einstellungen");
         win.Close();
     }
@@ -131,7 +131,7 @@ internal static class BackupTests
         await Settle();
         Check(!Part<Button>(win, "ConfirmButton").IsEnabled && !Part<Button>(win, "BackButton").IsEnabled
             && Part<RadioButton>(win, "KeepChoice").IsChecked == false && Part<RadioButton>(win, "ReplaceChoice").IsChecked == false, "keine Fassung ist vorgewählt");
-        Check(Part<RadioButton>(win, "KeepChoice").ActualHeight >= 100, "Auswahlflächen sind groß genug");
+        Check(Part<RadioButton>(win, "KeepChoice").ActualHeight >= 96, "Auswahlflächen sind groß genug");
         Shot(win, "9e-fassungen");
         pen.Tap(Part<RadioButton>(win, "ReplaceChoice"));
         pen.Tap(Part<Button>(win, "ConfirmButton"));
@@ -250,7 +250,7 @@ internal static class BackupTests
     private static BrowseView Browse(MainWindow win) => (BrowseView)((ContentControl)win.FindName("Host")).Content;
     private static T? DialogOf<T>(MainWindow win) where T : class => win.Editor is null ? Browse(win).Dialogs.Open as T : null;
     private static T Part<T>(MainWindow win, string name) where T : class => Find<T>(Browse(win).Dialogs.Open ?? throw new Exception("Kein Dialog offen"), name);
-    private static string Heading(MainWindow win) => ObjectTests.Descendants<TextBlock>(Browse(win).Dialogs.Open!).First(t => t.FontSize == 26).Text;
+    private static string Heading(MainWindow win) => ObjectTests.Descendants<TextBlock>(Browse(win).Dialogs.Open!).First(t => t.FontSize == 24).Text;
     private static string Tree(FolderStore folders) => string.Join(' ', folders.Tree().Select(x => x.Folder.Name + x.Depth));
 
     private static List<string> Titles(MainWindow win) =>

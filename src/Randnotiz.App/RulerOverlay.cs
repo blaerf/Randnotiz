@@ -23,12 +23,12 @@ public sealed class RulerOverlay : FrameworkElement
     private static readonly Geometry RotateIcon = Geometry.Parse("M19.5,12 A7.5,7.5 0 1 1 16.8,6.2 M18,2.5 V7 H13.5");
     private static readonly Geometry MoveIcon = Geometry.Parse("M12,3 V21 M3,12 H21 M9,6 L12,3 L15,6 M9,18 L12,21 L15,18 M6,9 L3,12 L6,15 M18,9 L21,12 L18,15");
     /// <summary>Halbdurchsichtig, damit Schrift und Muster darunter lesbar bleiben. Die Striche selbst bekommen davon nichts ab.</summary>
-    private static readonly Brush Body = Frozen(new SolidColorBrush(Color.FromArgb(0x9E, 0xF4, 0xF8, 0xF7)));
-    private static readonly Brush EdgeBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x05, 0x69, 0x5F)));
+    private static readonly Brush Body = Frozen(new SolidColorBrush(Color.FromArgb(0x9E, 0xF5, 0xF7, 0xFA)));
+    private static readonly Brush EdgeBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x00, 0x5F, 0xB8)));
     private static readonly Brush TickBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x16, 0x19, 0x1C)));
-    private static readonly Brush Accent = Frozen(new SolidColorBrush(Color.FromRgb(0x05, 0x69, 0x5F)));
-    private static readonly Brush Pressed = Frozen(new SolidColorBrush(Color.FromRgb(0xBC, 0xD9, 0xD7)));
-    private static readonly Brush Hover = Frozen(new SolidColorBrush(Color.FromRgb(0xE0, 0xEF, 0xEC)));
+    private static readonly Brush Accent = Frozen(new SolidColorBrush(Color.FromRgb(0x00, 0x5F, 0xB8)));
+    private static readonly Brush Pressed = Frozen(new SolidColorBrush(Color.FromRgb(0xCC, 0xDF, 0xF1)));
+    private static readonly Brush Hover = Frozen(new SolidColorBrush(Color.FromRgb(0xE6, 0xEF, 0xF8)));
 
     private enum Drag { None, Move, Rotate }
 

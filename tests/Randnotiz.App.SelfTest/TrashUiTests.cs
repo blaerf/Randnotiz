@@ -75,7 +75,7 @@ internal static class TrashUiTests
         var surface = Find<InkSurface>(editor, "Surface");
         var trashButton = Find<Button>(editor, "TrashPageButton");
         using var pen = new FakePen(win, onlyWhileSending: true);
-        Check(trashButton.IsVisible && trashButton.ActualHeight >= 56 && trashButton.ActualWidth >= 160, $"„In den Papierkorb“ sichtbar und groß genug ({trashButton.ActualWidth:0} × {trashButton.ActualHeight:0})");
+        Check(trashButton.IsVisible && trashButton.ActualHeight >= 48 && trashButton.ActualWidth >= 160, $"„In den Papierkorb“ sichtbar und groß genug ({trashButton.ActualWidth:0} × {trashButton.ActualHeight:0})");
         Shot(win, "papierkorb-1-seitenleiste");
 
         // Strich auf der Bildseite (Seite 3), dann ein offener Strich auf der linierten Seite (Seite 2) und löschen
@@ -175,7 +175,7 @@ internal static class TrashUiTests
         var menu = browse.Actions.NoteMenuAsync(summary);
         await Settle();
         var trashChoice = Find<Button>(browse.Actions.OpenDialog!, "Trash");
-        Check(trashChoice.ActualHeight >= 56 && (string)trashChoice.Content == "In den Papierkorb", "Notizmenü bietet „In den Papierkorb“");
+        Check(trashChoice.ActualHeight >= 48 && (string)trashChoice.Content == "In den Papierkorb", "Notizmenü bietet „In den Papierkorb“");
         Shot(win, "papierkorb-4-notizmenue");
         pen.Tap(trashChoice);
         await menu;
@@ -209,7 +209,7 @@ internal static class TrashUiTests
         {
             var restore = Find<Button>(view, "Restore" + item.Id.ToString("N"));
             var delete = Find<Button>(view, "Delete" + item.Id.ToString("N"));
-            Check(restore.ActualHeight >= 56 && delete.ActualHeight >= 56 && restore.ActualWidth >= 200, $"Knöpfe groß genug: {TrashView.TitleOf(item)}");
+            Check(restore.ActualHeight >= 48 && delete.ActualHeight >= 48 && restore.ActualWidth >= 200, $"Knöpfe groß genug: {TrashView.TitleOf(item)}");
         }
 
         // Linierte Seite zurück an ihre Stelle (Seite 2)

@@ -1,7 +1,7 @@
 <UserControl x:Class="Randnotiz.App.EditorView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Randnotiz.App">
-  <DockPanel Background="{StaticResource Content}">
+  <DockPanel Background="{DynamicResource Content}">
     <!-- Im Whiteboard Mode sind Kopf, Hinweisleisten und Seitenleiste ausgeblendet (ab 0.11.0) -->
-    <Border x:Name="Header" DockPanel.Dock="Top" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="12,4,12,6">
+    <Border x:Name="Header" DockPanel.Dock="Top" Background="{DynamicResource Frame}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="8,4,8,4">
       <StackPanel>
         <DockPanel>
           <Button DockPanel.Dock="Left" x:Name="BackButton" Style="{StaticResource Flat}" Tag="{StaticResource IconBack}" Click="OnBack" AutomationProperties.Name="Zurück zur Übersicht" />
@@ -9,34 +9,34 @@
           <Button DockPanel.Dock="Right" x:Name="MoreButton" Style="{StaticResource Flat}" Tag="{StaticResource IconMore}" Click="OnMoreMenu" AutomationProperties.Name="Ansicht" />
           <Button DockPanel.Dock="Right" x:Name="ExportButton" Style="{StaticResource Flat}" Tag="{StaticResource IconExport}" Content="Exportieren" ToolTip="Als PDF exportieren" Click="OnExport" />
           <Button DockPanel.Dock="Right" x:Name="PaperButton" Style="{StaticResource Flat}" Tag="{StaticResource IconPaper}" Click="OnPaperMenu" ToolTip="Muster und Abstand dieser Seite" AutomationProperties.Name="Papier">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="Papier" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="4,0,-6,0" /></StackPanel>
+            <StackPanel Orientation="Horizontal"><TextBlock Text="Papier" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="2,0,-6,0" /></StackPanel>
           </Button>
           <Button DockPanel.Dock="Right" x:Name="InsertButton" Style="{StaticResource Flat}" Tag="{StaticResource IconInsert}" Click="OnInsertMenu" ToolTip="Leere Seite, PDF oder Bild" AutomationProperties.Name="Einfügen">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="Einfügen" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="4,0,-6,0" /></StackPanel>
+            <StackPanel Orientation="Horizontal"><TextBlock Text="Einfügen" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="2,0,-6,0" /></StackPanel>
           </Button>
           <Button DockPanel.Dock="Right" x:Name="WhiteboardButton" Style="{StaticResource Flat}" Tag="{StaticResource IconWhiteboard}" Content="Whiteboard Mode" Click="OnWhiteboard" ToolTip="Diese Seite bildschirmfüllend beschreiben. Werkzeuge: Stiftspitze lange aufsetzen." />
           <TextBlock DockPanel.Dock="Right" x:Name="Status" Style="{StaticResource SmallText}" VerticalAlignment="Center" TextAlignment="Right" Margin="12,0" MinWidth="130" />
-          <TextBox x:Name="TitleBox" FontSize="21" FontWeight="SemiBold" MinHeight="56" MinWidth="120" Padding="8,0" VerticalContentAlignment="Center" Background="Transparent" BorderThickness="0" MaxLength="200" LostKeyboardFocus="OnTitleDone" KeyDown="OnTitleKey" AutomationProperties.Name="Titel" />
+          <TextBox x:Name="TitleBox" Style="{StaticResource TitleField}" MinHeight="48" MinWidth="120" Margin="4,0" BorderThickness="1" MaxLength="200" LostKeyboardFocus="OnTitleDone" KeyDown="OnTitleKey" AutomationProperties.Name="Titel" />
         </DockPanel>
         <!-- Werkzeugzeile; mit Werkzeugrad statt Leiste (Einstellungen, ab 0.20.0) ausgeblendet -->
         <WrapPanel x:Name="ToolRow" HorizontalAlignment="Right">
           <RadioButton x:Name="PenTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconPen}" Checked="OnTool" PreviewMouseLeftButtonDown="OnWritingToolPress" Click="OnWritingToolClick" ToolTip="Noch einmal tippen: Stift einstellen" AutomationProperties.Name="Stift">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="Stift" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="2,0,-8,0" /></StackPanel>
+            <StackPanel Orientation="Horizontal"><TextBlock Text="Stift" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="0,0,-6,0" /></StackPanel>
           </RadioButton>
           <RadioButton x:Name="PencilTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconPencil}" Checked="OnTool" PreviewMouseLeftButtonDown="OnWritingToolPress" Click="OnWritingToolClick" ToolTip="Noch einmal tippen: Bleistift einstellen" AutomationProperties.Name="Bleistift">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="Bleistift" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="2,0,-8,0" /></StackPanel>
+            <StackPanel Orientation="Horizontal"><TextBlock Text="Bleistift" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="0,0,-6,0" /></StackPanel>
           </RadioButton>
           <RadioButton x:Name="FountainTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconFountain}" Checked="OnTool" PreviewMouseLeftButtonDown="OnWritingToolPress" Click="OnWritingToolClick" ToolTip="Noch einmal tippen: Füller einstellen" AutomationProperties.Name="Füller">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="Füller" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="2,0,-8,0" /></StackPanel>
+            <StackPanel Orientation="Horizontal"><TextBlock Text="Füller" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="0,0,-6,0" /></StackPanel>
           </RadioButton>
           <RadioButton x:Name="HighlighterTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconMarker}" Checked="OnTool" PreviewMouseLeftButtonDown="OnWritingToolPress" Click="OnWritingToolClick" ToolTip="Noch einmal tippen: Textmarker einstellen" AutomationProperties.Name="Textmarker">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="Textmarker" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="2,0,-8,0" /></StackPanel>
+            <StackPanel Orientation="Horizontal"><TextBlock Text="Textmarker" VerticalAlignment="Center" /><Path Style="{StaticResource Icon}" Data="{StaticResource IconChevron}" Margin="0,0,-6,0" /></StackPanel>
           </RadioButton>
           <RadioButton x:Name="SelectTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconLasso}" Content="Auswählen" ToolTip="Handschrift mit dem Lasso auswählen, verschieben, kopieren" Checked="OnTool" />
           <RadioButton x:Name="EraserTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconEraser}" Content="Radierer" Checked="OnTool" />
           <RadioButton x:Name="HandTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconMove}" Content="Blatt bewegen" Checked="OnTool" />
           <RadioButton x:Name="ObjectTool" Style="{StaticResource Choice}" GroupName="Tool" Tag="{StaticResource IconObject}" Content="Objekte" ToolTip="Bilder und PDF-Seiten verschieben, skalieren, löschen" Checked="OnTool" />
-          <Border Width="1" Background="#AEB7BE" Margin="10,14" />
+          <Border Width="1" Background="{DynamicResource Line}" Margin="4,14" />
           <!-- ab 0.20.0 nur Symbole, damit „Wiederholen“ ohne zweite Zeile daneben passt -->
           <Button x:Name="UndoButton" Style="{StaticResource Flat}" Tag="{StaticResource IconUndo}" Click="OnUndo" IsEnabled="False" ToolTip="Rückgängig (Strg+Z)" AutomationProperties.Name="Rückgängig" />
           <Button x:Name="RedoButton" Style="{StaticResource Flat}" Tag="{StaticResource IconRedo}" Click="OnRedo" IsEnabled="False" ToolTip="Wiederholen (Strg+Y)" AutomationProperties.Name="Wiederholen" />
@@ -45,7 +45,7 @@
     </Border>
 
     <!-- Nur im Objektmodus -->
-    <Border x:Name="ObjectBar" DockPanel.Dock="Top" Visibility="Collapsed" Background="{StaticResource AccentSoft}" Padding="16,2,12,2">
+    <Border x:Name="ObjectBar" DockPanel.Dock="Top" Visibility="Collapsed" Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="16,0,8,0">
       <DockPanel>
         <Button x:Name="DeleteObjectButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconDelete}" Content="Objekt löschen" IsEnabled="False" Click="OnDeleteObject" />
         <!-- ab 0.14.0: nur für Bilder. Beim Zuschneiden ersetzen Übernehmen/Abbrechen/Ganzes Bild die übrigen Knöpfe. -->
@@ -53,38 +53,38 @@
         <Button x:Name="CropApplyButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconCheck}" Content="Übernehmen" Visibility="Collapsed" Click="OnCropApply" />
         <Button x:Name="CropCancelButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconClose}" Content="Abbrechen" Visibility="Collapsed" Click="OnCropCancel" />
         <Button x:Name="CropWholeButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconPicture}" Content="Ganzes Bild" Visibility="Collapsed" Click="OnCropWhole" ToolTip="Alle ausgeblendeten Teile wieder zeigen (erst „Übernehmen“ ändert das Bild)" />
-        <TextBlock x:Name="ObjectHint" VerticalAlignment="Center" FontSize="17" TextWrapping="Wrap" />
+        <TextBlock x:Name="ObjectHint" VerticalAlignment="Center" TextWrapping="Wrap" />
       </DockPanel>
     </Border>
 
     <!-- Nur beim Auswählen von Handschrift (ab 0.9.0) -->
-    <Border x:Name="SelectionBar" DockPanel.Dock="Top" Visibility="Collapsed" Background="{StaticResource AccentSoft}" Padding="16,2,12,2">
+    <Border x:Name="SelectionBar" DockPanel.Dock="Top" Visibility="Collapsed" Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="16,0,8,0">
       <DockPanel>
         <Button x:Name="PasteButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconPaste}" Content="Einfügen" IsEnabled="False" Click="OnPasteInk" ToolTip="Kopierte Handschrift in die Mitte des sichtbaren Bereichs einfügen" />
         <Button x:Name="CopyButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconCopy}" Content="Kopieren" IsEnabled="False" Click="OnCopyInk" ToolTip="Ausgewählte Handschrift kopieren" />
-        <TextBlock x:Name="SelectionHint" VerticalAlignment="Center" FontSize="17" TextWrapping="Wrap" />
+        <TextBlock x:Name="SelectionHint" VerticalAlignment="Center" TextWrapping="Wrap" />
       </DockPanel>
     </Border>
 
     <!-- Hinweis, nachdem eine Seite in den Papierkorb kam (ab 0.12.0) -->
-    <Border x:Name="TrashBar" DockPanel.Dock="Top" Visibility="Collapsed" Background="{StaticResource AccentSoft}" Padding="16,2,12,2">
+    <Border x:Name="TrashBar" DockPanel.Dock="Top" Visibility="Collapsed" Background="{DynamicResource InfoBack}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="16,0,8,0">
       <DockPanel>
         <Button DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconClose}" Click="OnHideTrashHint" AutomationProperties.Name="Hinweis schließen" />
-        <TextBlock x:Name="TrashHint" VerticalAlignment="Center" FontSize="17" TextWrapping="Wrap" />
+        <TextBlock x:Name="TrashHint" VerticalAlignment="Center" TextWrapping="Wrap" />
       </DockPanel>
     </Border>
 
     <!-- Seitenleiste -->
-    <Border x:Name="Sidebar" DockPanel.Dock="Left" Width="196" Background="{StaticResource Frame}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+    <Border x:Name="Sidebar" DockPanel.Dock="Left" Width="196" Background="{DynamicResource Frame}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
       <DockPanel>
       <!-- Knöpfe für die angezeigte (grün umrandete) Seite, ab 0.10.0. Unten, damit sie beim Blättern in langen Notizen an derselben Stelle bleiben.
            Umsortiert wird ab 0.18.0 per Ziehen in der Liste (Seite kurz halten). -->
-      <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="4,6,4,6">
+      <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="4,8,4,4">
         <StackPanel>
-          <TextBlock x:Name="PageActionsTitle" FontSize="16" FontWeight="SemiBold" Margin="7,0,7,2" TextTrimming="CharacterEllipsis" />
+          <TextBlock x:Name="PageActionsTitle" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource MutedInk}" Margin="8,0,8,4" TextTrimming="CharacterEllipsis" />
           <Button x:Name="DuplicatePageButton" Tag="{StaticResource IconCopy}" Content="Duplizieren" Click="OnDuplicatePage" ToolTip="Vollständige Kopie dieser Seite direkt dahinter anlegen und öffnen" />
           <!-- ab 0.12.0: unter den übrigen Seitenknöpfen, damit es nicht mit „Duplizieren“ verwechselt wird -->
-          <Button x:Name="TrashPageButton" Style="{StaticResource StackedButton}" Tag="{StaticResource IconDelete}" Content="In den Papierkorb" Margin="3,10,3,3" Click="OnTrashPage" ToolTip="Diese Seite in den Papierkorb legen. Wiederherstellen über Übersicht › Papierkorb." />
+          <Button x:Name="TrashPageButton" Style="{StaticResource StackedButton}" Tag="{StaticResource IconDelete}" Content="In den Papierkorb" Margin="4,8,4,4" Click="OnTrashPage" ToolTip="Diese Seite in den Papierkorb legen. Wiederherstellen über Übersicht › Papierkorb." />
         </StackPanel>
       </Border>
       <ListBox x:Name="PageList" Background="Transparent" BorderThickness="0" Padding="0,8" SelectionChanged="OnPageSelected" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.PanningMode="VerticalOnly" ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Seiten">
@@ -96,14 +96,14 @@
               <Setter.Value>
                 <ControlTemplate TargetType="ListBoxItem">
                   <DockPanel Background="Transparent" Margin="0,6" HorizontalAlignment="Left">
-                    <TextBlock DockPanel.Dock="Left" Text="{Binding Number}" FontSize="16" Width="40" TextAlignment="Center" Margin="0,10,0,0" />
-                    <Border x:Name="Ring" BorderBrush="{StaticResource Line}" BorderThickness="2.5" CornerRadius="5" Background="White" Padding="2">
+                    <TextBlock DockPanel.Dock="Left" x:Name="Number" Text="{Binding Number}" FontSize="14" Foreground="{DynamicResource MutedInk}" Width="40" TextAlignment="Center" Margin="0,8,0,0" />
+                    <Border x:Name="Ring" BorderBrush="{DynamicResource CardStroke}" BorderThickness="2" CornerRadius="4" Background="White" Padding="2">
                       <Image Source="{Binding Preview}" Width="{x:Static local:PageItem.PreviewWidth}" Height="{Binding PreviewHeight}" Stretch="Fill" Loaded="OnPreviewLoaded" DataContextChanged="OnPreviewItemChanged" />
                     </Border>
                   </DockPanel>
                   <ControlTemplate.Triggers>
-                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource Press}" /></Trigger>
-                    <Trigger Property="IsSelected" Value="True"><Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource Accent}" /></Trigger>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource ControlStrokeBottom}" /></Trigger>
+                    <Trigger Property="IsSelected" Value="True"><Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource Accent}" /><Setter TargetName="Number" Property="Foreground" Value="{DynamicResource Ink}" /><Setter TargetName="Number" Property="FontWeight" Value="SemiBold" /></Trigger>
                   </ControlTemplate.Triggers>
                 </ControlTemplate>
               </Setter.Value>
@@ -114,9 +114,9 @@
       </DockPanel>
     </Border>
 
-    <Grid Background="{StaticResource Desk}">
+    <Grid Background="{DynamicResource Desk}">
       <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" PanningMode="Both" Focusable="False" SizeChanged="OnScrollerSize">
-        <Border Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center" BorderBrush="{StaticResource Line}" BorderThickness="1">
+        <Border Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center" BorderBrush="{DynamicResource CardStroke}" BorderThickness="1">
           <local:InkSurface x:Name="Surface" />
         </Border>
       </ScrollViewer>
@@ -126,12 +126,12 @@
 
       <!-- Nur mit Werkzeugrad statt Leiste (ab 0.20.0): unten rechts Rückgängig, Wiederholen und der Werkzeugknopf.
            Der Knopf zeigt Werkzeug und Farbe und öffnet das Rad; so findet man es auch ohne langen Druck, mit Finger und Maus. -->
-      <Border x:Name="WheelDock" Style="{StaticResource PopupCard}" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,30,26" Padding="4" CornerRadius="12">
+      <Border x:Name="WheelDock" Style="{StaticResource PopupCard}" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,24" Padding="4">
         <StackPanel Orientation="Horizontal">
           <Button x:Name="DockUndoButton" Style="{StaticResource Flat}" Tag="{StaticResource IconUndo}" Click="OnUndo" IsEnabled="False" ToolTip="Rückgängig (Strg+Z)" AutomationProperties.Name="Rückgängig" />
           <Button x:Name="DockRedoButton" Style="{StaticResource Flat}" Tag="{StaticResource IconRedo}" Click="OnRedo" IsEnabled="False" ToolTip="Wiederholen (Strg+Y)" AutomationProperties.Name="Wiederholen" />
-          <Border Width="1" Background="{StaticResource Line}" Margin="4,10" />
-          <Button x:Name="ToolKnob" Style="{StaticResource Flat}" Background="{StaticResource AccentSoft}" Click="OnToolKnob" ToolTip="Werkzeugrad öffnen (auch: Stift lange aufsetzen)" AutomationProperties.Name="Werkzeugrad">
+          <Border Width="1" Background="{DynamicResource Line}" Margin="4,12" />
+          <Button x:Name="ToolKnob" Style="{StaticResource Flat}" Background="{DynamicResource AccentSoft}" Click="OnToolKnob" ToolTip="Werkzeugrad öffnen (auch: Stift lange aufsetzen)" AutomationProperties.Name="Werkzeugrad">
             <Ellipse x:Name="ToolKnobColor" Width="18" Height="18" Stroke="#46000000" StrokeThickness="1" />
           </Button>
         </StackPanel>
@@ -143,28 +143,28 @@
 
       <!-- Ein Menü für alle Schreibwerkzeuge; es zeigt die Werte des gewählten -->
       <Popup x:Name="PenMenu" PlacementTarget="{Binding ElementName=PenTool}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
-        <Border Style="{StaticResource PopupCard}" Padding="22,16" Width="380">
+        <Border Style="{StaticResource PopupCard}" Padding="16" Width="400">
           <StackPanel>
-            <TextBlock x:Name="PenMenuTitle" Text="Stift einstellen" FontSize="20" FontWeight="SemiBold" />
-            <TextBlock Text="Farbe" Margin="0,14,0,4" />
-            <WrapPanel x:Name="Swatches" Margin="-6,0" />
-            <Border Height="1" Background="{StaticResource Line}" Margin="0,12" />
+            <TextBlock x:Name="PenMenuTitle" Text="Stift einstellen" FontWeight="SemiBold" />
+            <TextBlock Text="Farbe" Margin="0,16,0,4" />
+            <WrapPanel x:Name="Swatches" Margin="-4,0" />
+            <Border Height="1" Background="{DynamicResource Line}" Margin="0,12" />
             <TextBlock Text="Strichstärke" FontWeight="SemiBold" />
             <DockPanel>
-              <TextBlock DockPanel.Dock="Right" x:Name="WidthText" Width="84" TextAlignment="Right" VerticalAlignment="Center" FontSize="17" />
+              <TextBlock DockPanel.Dock="Right" x:Name="WidthText" Width="84" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource MutedInk}" />
               <Slider x:Name="WidthSlider" Minimum="0.2" Maximum="5" Value="0.5" TickFrequency="0.1" IsSnapToTickEnabled="True" SmallChange="0.1" LargeChange="0.5" ValueChanged="OnWidth" AutomationProperties.Name="Strichstärke in Millimetern" />
             </DockPanel>
             <TextBlock Text="Deckkraft" FontWeight="SemiBold" Margin="0,8,0,0" />
             <DockPanel>
-              <TextBlock DockPanel.Dock="Right" x:Name="OpacityText" Width="84" TextAlignment="Right" VerticalAlignment="Center" FontSize="17" />
+              <TextBlock DockPanel.Dock="Right" x:Name="OpacityText" Width="84" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource MutedInk}" />
               <Slider x:Name="OpacitySlider" Minimum="10" Maximum="100" Value="100" TickFrequency="5" IsSnapToTickEnabled="True" SmallChange="5" LargeChange="10" ValueChanged="OnOpacity" AutomationProperties.Name="Deckkraft in Prozent" />
             </DockPanel>
-            <Border Height="1" Background="{StaticResource Line}" Margin="0,8,0,8" />
+            <Border Height="1" Background="{DynamicResource Line}" Margin="0,8,0,8" />
             <DockPanel>
               <CheckBox DockPanel.Dock="Right" x:Name="PressureSwitch" Style="{StaticResource Switch}" IsChecked="True" Checked="OnPressure" Unchecked="OnPressure" Click="OnPressureClick" AutomationProperties.Name="Stiftdruck" />
               <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="Stiftdruck" FontWeight="SemiBold" />
-                <TextBlock x:Name="PressureHint" Style="{StaticResource SmallText}" FontSize="15" Text="Linienstärke an den Druck anpassen" TextWrapping="Wrap" />
+                <TextBlock x:Name="PressureHint" Style="{StaticResource SmallText}" Text="Linienstärke an den Druck anpassen" TextWrapping="Wrap" />
               </StackPanel>
             </DockPanel>
           </StackPanel>
@@ -183,9 +183,9 @@
 
       <!-- Papier der angezeigten Seite. Ein Muster wählen schließt das Menü; Abstand ändern lässt es offen. -->
       <Popup x:Name="PaperMenu" PlacementTarget="{Binding ElementName=PaperButton}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
-        <Border Style="{StaticResource PopupCard}" Padding="20,16" Width="464">
+        <Border Style="{StaticResource PopupCard}" Padding="16" Width="464">
           <StackPanel>
-            <TextBlock x:Name="PaperMenuTitle" Text="Papier dieser Seite" FontSize="20" FontWeight="SemiBold" />
+            <TextBlock x:Name="PaperMenuTitle" Text="Papier dieser Seite" FontWeight="SemiBold" />
             <UniformGrid x:Name="PaperChoices" Rows="1" Margin="-3,12,-3,0">
               <RadioButton x:Name="PaperNone" Style="{StaticResource PaperChoice}" GroupName="Paper" Tag="{StaticResource PaperPlainSample}" Content="Ohne" Click="OnPaperKind" AutomationProperties.Name="Ohne Muster" />
               <RadioButton x:Name="PaperLined" Style="{StaticResource PaperChoice}" GroupName="Paper" Tag="{StaticResource PaperLinedSample}" Content="Liniert" Click="OnPaperKind" />
@@ -193,21 +193,21 @@
               <RadioButton x:Name="PaperDots" Style="{StaticResource PaperChoice}" GroupName="Paper" Tag="{StaticResource PaperDotsSample}" Content="Gepunktet" Click="OnPaperKind" />
             </UniformGrid>
             <StackPanel x:Name="SpacingPanel">
-              <Border Height="1" Background="{StaticResource Line}" Margin="0,12" />
+              <Border Height="1" Background="{DynamicResource Line}" Margin="0,12" />
               <TextBlock x:Name="SpacingLabel" Text="Zeilenabstand" FontWeight="SemiBold" />
               <DockPanel Margin="0,4,0,0">
                 <Button x:Name="SpacingDown" DockPanel.Dock="Left" Tag="{StaticResource IconMinus}" Click="OnSpacingDown" MinWidth="72" ToolTip="0,5 mm weniger" AutomationProperties.Name="Abstand verkleinern" />
                 <Button x:Name="SpacingUp" DockPanel.Dock="Right" Tag="{StaticResource IconPlus}" Click="OnSpacingUp" MinWidth="72" ToolTip="0,5 mm mehr" AutomationProperties.Name="Abstand vergrößern" />
-                <TextBlock x:Name="SpacingText" FontSize="26" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <TextBlock x:Name="SpacingText" FontSize="24" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
               </DockPanel>
               <Slider x:Name="SpacingSlider" Minimum="2" Maximum="20" Value="8" TickFrequency="0.5" IsSnapToTickEnabled="True" SmallChange="0.5" LargeChange="1" Margin="0,6,0,0" ValueChanged="OnSpacing" AutomationProperties.Name="Abstand in Millimetern" />
               <DockPanel Margin="0,0,0,0">
-                <TextBlock DockPanel.Dock="Left" Style="{StaticResource SmallText}" FontSize="15" Text="2 mm" />
-                <TextBlock DockPanel.Dock="Right" Style="{StaticResource SmallText}" FontSize="15" Text="20 mm" />
+                <TextBlock DockPanel.Dock="Left" Style="{StaticResource SmallText}" Text="2 mm" />
+                <TextBlock DockPanel.Dock="Right" Style="{StaticResource SmallText}" Text="20 mm" />
                 <TextBlock />
               </DockPanel>
             </StackPanel>
-            <TextBlock x:Name="PaperHint" Style="{StaticResource SmallText}" FontSize="15" TextWrapping="Wrap" Margin="0,10,0,0" />
+            <TextBlock x:Name="PaperHint" Style="{StaticResource SmallText}" TextWrapping="Wrap" Margin="0,10,0,0" />
           </StackPanel>
         </Border>
       </Popup>
@@ -229,19 +229,19 @@
             <Button Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconMinus}" Content="Verkleinern" Click="OnZoomOut" />
             <Button Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconNote}" Content="Ganze Seite" Click="OnFitPage" />
             <Button Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconMove}" Content="Seitenbreite" Click="OnFitWidth" />
-            <Border Height="1" Background="{StaticResource Line}" Margin="0,4" />
+            <Border Height="1" Background="{DynamicResource Line}" Margin="0,4" />
             <!-- ab 0.16.0: ein Tipp blendet das Lineal ein oder aus und schließt das Menü wie jeder Eintrag hier -->
             <Button x:Name="RulerMenuButton" Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconRuler}" Click="OnRulerMenu" ToolTip="Lineal über dem Blatt ein- oder ausblenden. Es erscheint nicht im PDF." AutomationProperties.Name="Lineal">
               <DockPanel LastChildFill="False" MinWidth="200">
                 <TextBlock DockPanel.Dock="Left" Text="Lineal" VerticalAlignment="Center" />
-                <CheckBox x:Name="RulerMenuSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}" IsHitTestVisible="False" Focusable="False" MinHeight="0" Margin="16,-12,0,-12" />
+                <CheckBox x:Name="RulerMenuSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}" IsHitTestVisible="False" Focusable="False" MinHeight="0" Margin="16,-8,0,-8" />
               </DockPanel>
             </Button>
             <!-- ab 0.17.0: Formerkennung ein/aus; der Zustand wird gemerkt -->
             <Button x:Name="ShapesMenuButton" Style="{StaticResource MenuItemButton}" Tag="{StaticResource IconShapes}" Click="OnShapesMenu" ToolTip="Form zeichnen und den Stift am Ende kurz ruhig halten: Daraus wird eine saubere Linie, ein Kreis, eine Ellipse, ein Dreieck oder ein Viereck." AutomationProperties.Name="Formen erkennen">
               <DockPanel LastChildFill="False" MinWidth="200">
                 <TextBlock DockPanel.Dock="Left" Text="Formen erkennen" VerticalAlignment="Center" />
-                <CheckBox x:Name="ShapesMenuSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}" IsHitTestVisible="False" Focusable="False" MinHeight="0" Margin="16,-12,0,-12" />
+                <CheckBox x:Name="ShapesMenuSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}" IsHitTestVisible="False" Focusable="False" MinHeight="0" Margin="16,-8,0,-8" />
               </DockPanel>
             </Button>
           </StackPanel>

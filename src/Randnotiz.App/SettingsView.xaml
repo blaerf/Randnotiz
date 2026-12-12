@@ -1,25 +1,25 @@
 <UserControl x:Class="Randnotiz.App.SettingsView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <UserControl.Resources>
     <Style x:Key="BackupIcon" TargetType="Border">
-      <Setter Property="Width" Value="72" /><Setter Property="Height" Value="72" /><Setter Property="CornerRadius" Value="8" />
-      <Setter Property="Background" Value="{StaticResource AccentTile}" /><Setter Property="Margin" Value="0,0,20,0" />
+      <Setter Property="Width" Value="48" /><Setter Property="Height" Value="48" /><Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Background" Value="{DynamicResource AccentTile}" /><Setter Property="Margin" Value="0,0,16,0" />
     </Style>
   </UserControl.Resources>
-  <DockPanel Margin="24,16">
+  <DockPanel Margin="24,16,8,0">
     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
       <Button Style="{StaticResource Flat}" Tag="{StaticResource IconBack}" Click="OnBack" AutomationProperties.Name="Zurück zur Übersicht" />
-      <TextBlock Text="Einstellungen" FontSize="18" VerticalAlignment="Center" Margin="8,0" />
+      <TextBlock Text="Einstellungen" Style="{StaticResource PageTitle}" VerticalAlignment="Center" Margin="8,0" />
     </StackPanel>
     <ScrollViewer VerticalScrollBarVisibility="Auto" PanningMode="VerticalOnly" Focusable="False">
       <StackPanel MaxWidth="1100" HorizontalAlignment="Stretch">
         <!-- ab 0.20.0: Werkzeugleiste oder Werkzeugrad in der normalen Ansicht -->
-        <TextBlock Style="{StaticResource PageTitle}" Text="Bedienung" TextWrapping="Wrap" Margin="4,16,0,24" />
-        <Border Style="{StaticResource Card}" Padding="20" Margin="0,0,0,16">
+        <TextBlock Style="{StaticResource Subtitle}" Text="Bedienung" TextWrapping="Wrap" Margin="4,24,0,12" />
+        <Border Style="{StaticResource Card}" Padding="16" Margin="0,0,0,8">
           <DockPanel>
-            <Border DockPanel.Dock="Left" Style="{StaticResource BackupIcon}"><Viewbox Width="38" Height="38"><Path Style="{StaticResource Icon}" Data="{StaticResource IconPen}" Stroke="{StaticResource Accent}" /></Viewbox></Border>
+            <Border DockPanel.Dock="Left" Style="{StaticResource BackupIcon}"><Viewbox Width="28" Height="28"><Path Style="{StaticResource Icon}" Data="{StaticResource IconPen}" Stroke="{DynamicResource Accent}" /></Viewbox></Border>
             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
-              <RadioButton x:Name="ToolbarChoice" Style="{StaticResource Choice}" GroupName="Tools" Content="Werkzeugleiste" Checked="OnToolChoice" MinWidth="200" BorderBrush="{StaticResource Line}" BorderThickness="1" Margin="0,0,8,0" />
-              <RadioButton x:Name="WheelChoice" Style="{StaticResource Choice}" GroupName="Tools" Content="Werkzeugrad" Checked="OnToolChoice" MinWidth="200" BorderBrush="{StaticResource Line}" BorderThickness="1" />
+              <RadioButton x:Name="ToolbarChoice" Style="{StaticResource Choice}" GroupName="Tools" Content="Werkzeugleiste" Checked="OnToolChoice" MinWidth="200" BorderBrush="{DynamicResource ControlStroke}" BorderThickness="1" Margin="0,0,8,0" />
+              <RadioButton x:Name="WheelChoice" Style="{StaticResource Choice}" GroupName="Tools" Content="Werkzeugrad" Checked="OnToolChoice" MinWidth="200" BorderBrush="{DynamicResource ControlStroke}" BorderThickness="1" />
             </WrapPanel>
             <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
               <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="Werkzeuge in der Notiz" />
@@ -28,11 +28,27 @@
           </DockPanel>
         </Border>
 
-        <TextBlock Style="{StaticResource PageTitle}" Text="Sicherung und Wiederherstellung" TextWrapping="Wrap" Margin="4,32,0,24" />
-
-        <Border Style="{StaticResource Card}" Padding="20" Margin="0,0,0,16">
+        <!-- ab 0.21.0: helles oder dunkles Design -->
+        <Border Style="{StaticResource Card}" Padding="16" Margin="0,0,0,8">
           <DockPanel>
-            <Border DockPanel.Dock="Left" Style="{StaticResource BackupIcon}"><Viewbox Width="38" Height="38"><Path Style="{StaticResource Icon}" Data="{StaticResource IconCloudUp}" Stroke="{StaticResource Accent}" /></Viewbox></Border>
+            <Border DockPanel.Dock="Left" Style="{StaticResource BackupIcon}"><Viewbox Width="28" Height="28"><Path Style="{StaticResource Icon}" Data="{StaticResource IconTheme}" Stroke="{DynamicResource Accent}" /></Viewbox></Border>
+            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+              <RadioButton x:Name="LightChoice" Style="{StaticResource Choice}" GroupName="Theme" Content="Hell" Checked="OnThemeChoice" MinWidth="120" BorderBrush="{DynamicResource ControlStroke}" BorderThickness="1" Margin="0,0,8,0" />
+              <RadioButton x:Name="DarkChoice" Style="{StaticResource Choice}" GroupName="Theme" Content="Dunkel" Checked="OnThemeChoice" MinWidth="120" BorderBrush="{DynamicResource ControlStroke}" BorderThickness="1" Margin="0,0,8,0" />
+              <RadioButton x:Name="SystemChoice" Style="{StaticResource Choice}" GroupName="Theme" Content="Wie Windows" Checked="OnThemeChoice" MinWidth="160" BorderBrush="{DynamicResource ControlStroke}" BorderThickness="1" />
+            </WrapPanel>
+            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+              <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="Design" />
+              <TextBlock Style="{StaticResource SmallText}" TextWrapping="Wrap" Text="Hell oder dunkel. Das Blatt bleibt immer weiß wie Papier." />
+            </StackPanel>
+          </DockPanel>
+        </Border>
+
+        <TextBlock Style="{StaticResource Subtitle}" Text="Sicherung und Wiederherstellung" TextWrapping="Wrap" Margin="4,32,0,12" />
+
+        <Border Style="{StaticResource Card}" Padding="16" Margin="0,0,0,8">
+          <DockPanel>
+            <Border DockPanel.Dock="Left" Style="{StaticResource BackupIcon}"><Viewbox Width="28" Height="28"><Path Style="{StaticResource Icon}" Data="{StaticResource IconCloudUp}" Stroke="{DynamicResource Accent}" /></Viewbox></Border>
             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center"><Button x:Name="BackupButton" Style="{StaticResource Primary}" Content="Sicherung erstellen" Click="OnBackup" MinWidth="240" /></WrapPanel>
             <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
               <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="Sicherung erstellen" />
@@ -41,9 +57,9 @@
           </DockPanel>
         </Border>
 
-        <Border Style="{StaticResource Card}" Padding="20">
+        <Border Style="{StaticResource Card}" Padding="16">
           <DockPanel>
-            <Border DockPanel.Dock="Left" Style="{StaticResource BackupIcon}"><Viewbox Width="38" Height="38"><Path Style="{StaticResource Icon}" Data="{StaticResource IconCloudDown}" Stroke="{StaticResource Accent}" /></Viewbox></Border>
+            <Border DockPanel.Dock="Left" Style="{StaticResource BackupIcon}"><Viewbox Width="28" Height="28"><Path Style="{StaticResource Icon}" Data="{StaticResource IconCloudDown}" Stroke="{DynamicResource Accent}" /></Viewbox></Border>
             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center"><Button x:Name="RestoreButton" Content="Sicherung wiederherstellen" Click="OnRestore" MinWidth="240" /></WrapPanel>
             <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
               <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="Sicherung wiederherstellen" />
@@ -52,12 +68,12 @@
           </DockPanel>
         </Border>
 
-        <TextBlock Style="{StaticResource PageTitle}" Text="Über Randnotiz" TextWrapping="Wrap" Margin="4,32,0,24" />
-        <Border Style="{StaticResource Card}" Padding="20">
+        <TextBlock Style="{StaticResource Subtitle}" Text="Über Randnotiz" TextWrapping="Wrap" Margin="4,32,0,12" />
+        <Border Style="{StaticResource Card}" Padding="16">
           <DockPanel>
-            <Border DockPanel.Dock="Left" Style="{StaticResource BackupIcon}"><Viewbox Width="38" Height="38"><Path Style="{StaticResource Icon}" Data="{StaticResource IconNote}" Stroke="{StaticResource Accent}" /></Viewbox></Border>
+            <Border DockPanel.Dock="Left" Style="{StaticResource BackupIcon}"><Viewbox Width="28" Height="28"><Path Style="{StaticResource Icon}" Data="{StaticResource IconNote}" Stroke="{DynamicResource Accent}" /></Viewbox></Border>
             <StackPanel VerticalAlignment="Center">
-              <TextBlock x:Name="VersionText" FontSize="26" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.Name="Version" />
+              <TextBlock x:Name="VersionText" Style="{StaticResource Subtitle}" TextWrapping="Wrap" AutomationProperties.Name="Version" />
               <TextBlock x:Name="BuildText" Style="{StaticResource SmallText}" TextWrapping="Wrap" />
             </StackPanel>
           </DockPanel>

@@ -32,7 +32,7 @@ internal static class PageOrderUiTests
         Button duplicate = Find<Button>(editor, "DuplicatePageButton"), undo = Find<Button>(editor, "UndoButton");
 
         Check(new[] { "PageFirstButton", "PageUpButton", "PageDownButton", "PageLastButton" }.All(n => editor.FindName(n) is null), "keine Knöpfe Anfang/Hoch/Runter/Ende mehr (ab 0.18.0)");
-        Check(duplicate.IsVisible && duplicate.ActualHeight >= 56 && duplicate.ActualWidth >= 80, $"Duplizieren sichtbar und groß genug ({duplicate.ActualWidth:0} × {duplicate.ActualHeight:0})");
+        Check(duplicate.IsVisible && duplicate.ActualHeight >= 48 && duplicate.ActualWidth >= 80, $"Duplizieren sichtbar und groß genug ({duplicate.ActualWidth:0} × {duplicate.ActualHeight:0})");
         Check(Find<TextBlock>(editor, "PageActionsTitle").Text == "Seite 1 von 6", "Überschrift nennt Seite und Anzahl");
         Shot(win, "seiten-1-leiste");
         Shot(Sidebar(editor), "seiten-1b-leiste-ausschnitt");

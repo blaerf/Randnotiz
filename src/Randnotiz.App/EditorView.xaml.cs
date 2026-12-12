@@ -398,7 +398,9 @@ public partial class EditorView : UserControl
     {
         double w = Scroller.ActualWidth, h = Scroller.ActualHeight;
         if (_fit == Fit.Free || w < 100 || h < 100 || Surface.Page is not { } p) { SetZoom(_zoom); return; }
-        double byWidth = (w - 70) / p.Width, byHeight = (h - 38) / p.Height;
+        // Rand ums Blatt 2 × 24 (ab 0.21.0, vorher 16) und 2 × 1 Rahmen, dazu Luft; in der Breite zusätzlich die Bildlaufleiste (32).
+        // Passt die Seite sonst nicht ganz, erscheint eine Bildlaufleiste, die Fläche wird schmaler, und die Ansicht pendelt.
+        double byWidth = (w - 86) / p.Width, byHeight = (h - 54) / p.Height;
         SetZoom(_fit == Fit.Width ? byWidth : Math.Min(byWidth, byHeight));
     }
 

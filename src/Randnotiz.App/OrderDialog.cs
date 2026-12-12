@@ -36,10 +36,11 @@ public sealed class OrderDialog : LibraryDialog<IReadOnlyList<NoteSummary>>
     {
         var row = new Border
         {
-            MinHeight = 64, Margin = new Thickness(3), Padding = new Thickness(16, 8, 16, 8), CornerRadius = new CornerRadius(8),
-            BorderThickness = new Thickness(1.5), BorderBrush = (Brush)Application.Current.FindResource("Line"), Background = Brushes.White,
-            DataContext = note,
+            MinHeight = 56, Margin = new Thickness(4, 2, 4, 2), Padding = new Thickness(16, 8, 16, 8), CornerRadius = new CornerRadius(4),
+            BorderThickness = new Thickness(1), DataContext = note,
         };
+        row.SetResourceReference(Border.BorderBrushProperty, "CardStroke");
+        row.SetResourceReference(Border.BackgroundProperty, "Surface");
         RegisterPart(RowName(note.Id), row);
         return row;
     }

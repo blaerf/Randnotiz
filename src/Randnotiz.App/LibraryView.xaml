@@ -2,76 +2,64 @@
   <UserControl.Resources>
     <!-- Kreis an jeder Notiz während der Auswahl, gefüllt mit Haken, wenn sie gewählt ist. Tippen geht durch zur Notiz. -->
     <Style x:Key="SelectMark" TargetType="Border">
-      <Setter Property="Width" Value="44" /><Setter Property="Height" Value="44" /><Setter Property="CornerRadius" Value="22" />
-      <Setter Property="BorderThickness" Value="2.5" /><Setter Property="BorderBrush" Value="{StaticResource MutedInk}" /><Setter Property="Background" Value="White" />
+      <Setter Property="Width" Value="36" /><Setter Property="Height" Value="36" /><Setter Property="CornerRadius" Value="18" />
+      <Setter Property="BorderThickness" Value="1.5" /><Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeBottom}" /><Setter Property="Background" Value="{DynamicResource Surface}" />
       <Setter Property="HorizontalAlignment" Value="Right" /><Setter Property="IsHitTestVisible" Value="False" />
       <Setter Property="Visibility" Value="{Binding MarkVisibility}" />
       <Style.Triggers>
         <DataTrigger Binding="{Binding IsSelected}" Value="True">
-          <Setter Property="Background" Value="{StaticResource Accent}" /><Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+          <Setter Property="Background" Value="{DynamicResource Accent}" /><Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
         </DataTrigger>
       </Style.Triggers>
     </Style>
+    <!-- Karte einer Notiz (ab 0.21.0 wie im Mockup): Vorschau oben, darunter Titel und Angaben. Gewählt: Rand und Fläche in Akzentfarbe. -->
+    <ControlTemplate x:Key="NoteCardShape" TargetType="Button">
+      <Border x:Name="Back" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource CardStroke}" BorderThickness="1" CornerRadius="8">
+        <ContentPresenter VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+      </Border>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="{DynamicResource SurfaceAlt}" /></Trigger>
+        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+          <Setter TargetName="Back" Property="Background" Value="{DynamicResource AccentSoft}" /><Setter TargetName="Back" Property="BorderBrush" Value="{DynamicResource Accent}" />
+          <Setter TargetName="Back" Property="BorderThickness" Value="2" />
+        </DataTrigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Back" Property="Opacity" Value="0.4" /></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate>
     <DataTemplate x:Key="CardTemplate">
-      <Grid>
-      <Button Click="OnOpen" Margin="8" Padding="0" Height="270" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding OpenName}" IsEnabled="{Binding IsUsable}">
-        <Button.Template>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="Back" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
-              <ContentPresenter />
-            </Border>
-            <ControlTemplate.Triggers>
-              <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                <Setter TargetName="Back" Property="Background" Value="{StaticResource AccentSoft}" /><Setter TargetName="Back" Property="BorderBrush" Value="{StaticResource Accent}" />
-              </DataTrigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Button.Template>
-        <DockPanel Margin="20,14">
-          <DockPanel DockPanel.Dock="Top">
-            <Path DockPanel.Dock="Right" Style="{StaticResource Icon}" Data="{StaticResource IconStar}" Margin="0,0,56,0" Opacity="0.4" Visibility="{Binding NormalVisibility}" ToolTip="Favoriten: kommt später" />
-            <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
-          </DockPanel>
-          <TextBlock DockPanel.Dock="Top" Style="{StaticResource SmallText}" Text="{Binding Date}" />
-          <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource SmallText}" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
-          <Border BorderBrush="{StaticResource Line}" BorderThickness="1" Background="White" Margin="0,10" ClipToBounds="True">
+      <Grid Margin="8">
+      <Button Click="OnOpen" Padding="0" Margin="0" Height="280" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Template="{StaticResource NoteCardShape}" AutomationProperties.Name="{Binding OpenName}" IsEnabled="{Binding IsUsable}">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Bottom" Margin="12,8,56,12">
+            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <TextBlock Style="{StaticResource SmallText}" Text="{Binding Date}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Style="{StaticResource SmallText}" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <Border BorderBrush="#0F000000" BorderThickness="1" Background="White" CornerRadius="4" Margin="8,8,8,0" ClipToBounds="True">
             <Image Source="{Binding Preview}" Stretch="UniformToFill" VerticalAlignment="Top" />
           </Border>
         </DockPanel>
       </Button>
-      <Button Style="{StaticResource Flat}" Tag="{StaticResource IconMore}" Click="OnNoteMenu" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,12,0" Visibility="{Binding NormalVisibility}" AutomationProperties.Name="{Binding MenuName}" />
-      <Border Style="{StaticResource SelectMark}" VerticalAlignment="Top" Margin="0,18,20,0">
-        <Path Style="{StaticResource Icon}" Data="{StaticResource IconCheck}" Stroke="White" StrokeThickness="2.6" HorizontalAlignment="Center" />
+      <Button Style="{StaticResource Flat}" Tag="{StaticResource IconMore}" Click="OnNoteMenu" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,4,12" Visibility="{Binding NormalVisibility}" AutomationProperties.Name="{Binding MenuName}" />
+      <Border Style="{StaticResource SelectMark}" VerticalAlignment="Top" Margin="0,16,16,0">
+        <Path Style="{StaticResource Icon}" Data="{StaticResource IconCheck}" Stroke="{DynamicResource OnAccent}" StrokeThickness="2.6" HorizontalAlignment="Center" />
       </Border>
       </Grid>
     </DataTemplate>
     <DataTemplate x:Key="RowTemplate">
-      <Grid>
-      <Button Click="OnOpen" Margin="8,4" Padding="0" MinHeight="76" AutomationProperties.Name="{Binding OpenName}" IsEnabled="{Binding IsUsable}">
-        <Button.Template>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="Back" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
-              <ContentPresenter VerticalAlignment="Center" />
-            </Border>
-            <ControlTemplate.Triggers>
-              <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                <Setter TargetName="Back" Property="Background" Value="{StaticResource AccentSoft}" /><Setter TargetName="Back" Property="BorderBrush" Value="{StaticResource Accent}" />
-              </DataTrigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Button.Template>
-        <DockPanel Margin="20,8">
-          <Path DockPanel.Dock="Right" Style="{StaticResource Icon}" Data="{StaticResource IconStar}" Margin="0,0,56,0" Opacity="0.4" Visibility="{Binding NormalVisibility}" ToolTip="Favoriten: kommt später" />
-          <TextBlock DockPanel.Dock="Right" Style="{StaticResource SmallText}" Text="{Binding Date}" VerticalAlignment="Center" Margin="16,0,20,0" />
-          <StackPanel>
-            <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+      <Grid Margin="8,2">
+      <Button Click="OnOpen" Padding="0" Margin="0" MinHeight="72" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" Template="{StaticResource NoteCardShape}" AutomationProperties.Name="{Binding OpenName}" IsEnabled="{Binding IsUsable}">
+        <DockPanel Margin="16,8">
+          <TextBlock DockPanel.Dock="Right" Style="{StaticResource SmallText}" Text="{Binding Date}" VerticalAlignment="Center" Margin="16,0,64,0" />
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
             <TextBlock Style="{StaticResource SmallText}" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
           </StackPanel>
         </DockPanel>
       </Button>
-      <Button Style="{StaticResource Flat}" Tag="{StaticResource IconMore}" Click="OnNoteMenu" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0" Visibility="{Binding NormalVisibility}" AutomationProperties.Name="{Binding MenuName}" />
-      <Border Style="{StaticResource SelectMark}" VerticalAlignment="Center" Margin="0,0,24,0">
-        <Path Style="{StaticResource Icon}" Data="{StaticResource IconCheck}" Stroke="White" StrokeThickness="2.6" HorizontalAlignment="Center" />
+      <Button Style="{StaticResource Flat}" Tag="{StaticResource IconMore}" Click="OnNoteMenu" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" Visibility="{Binding NormalVisibility}" AutomationProperties.Name="{Binding MenuName}" />
+      <Border Style="{StaticResource SelectMark}" VerticalAlignment="Center" Margin="0,0,20,0">
+        <Path Style="{StaticResource Icon}" Data="{StaticResource IconCheck}" Stroke="{DynamicResource OnAccent}" StrokeThickness="2.6" HorizontalAlignment="Center" />
       </Border>
       </Grid>
     </DataTemplate>
@@ -79,58 +67,53 @@
     <ItemsPanelTemplate x:Key="RowPanel"><StackPanel /></ItemsPanelTemplate>
   </UserControl.Resources>
 
-  <DockPanel Margin="24,22,12,0">
-    <Grid DockPanel.Dock="Top" Margin="8,0,20,16">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="1.1*" MaxWidth="520" /></Grid.ColumnDefinitions>
-      <StackPanel VerticalAlignment="Center">
-        <TextBlock x:Name="ParentPath" Style="{StaticResource SmallText}" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
-        <TextBlock x:Name="Heading" Style="{StaticResource PageTitle}" TextTrimming="CharacterEllipsis" />
-      </StackPanel>
-      <Border Grid.Column="1" Style="{StaticResource Card}" MinHeight="56" Margin="16,0,0,0">
-        <DockPanel>
-          <Path DockPanel.Dock="Left" Style="{StaticResource Icon}" Data="{StaticResource IconSearch}" Margin="16,0,10,0" />
-          <Button x:Name="ClearSearchButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconClose}" Margin="0" Visibility="Collapsed" Click="OnClearSearch" AutomationProperties.Name="Suche löschen" />
-          <Grid>
-            <TextBlock x:Name="SearchHint" Text="Alle Notizen durchsuchen" Foreground="{StaticResource MutedInk}" FontSize="18" VerticalAlignment="Center" Margin="4,0" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" />
-            <TextBox x:Name="SearchBox" FontSize="18" Background="Transparent" BorderThickness="0" VerticalContentAlignment="Center" Margin="0,0,8,0" MaxLength="200" TextChanged="OnSearch" AutomationProperties.Name="Notizen nach Titel suchen" />
-          </Grid>
-        </DockPanel>
-      </Border>
-    </Grid>
-    <DockPanel DockPanel.Dock="Top" Margin="5,0,17,12">
-      <Border DockPanel.Dock="Right" Style="{StaticResource Card}" VerticalAlignment="Top">
+  <!-- Kopf wie im Mockup (ab 0.21.0): Titel, Suche und Darstellung in einer Zeile, darunter die Befehle -->
+  <DockPanel Margin="24,24,8,0">
+    <DockPanel DockPanel.Dock="Top" Margin="8,0,24,12">
+      <Border DockPanel.Dock="Right" Background="{DynamicResource ControlFill}" BorderBrush="{DynamicResource ControlStroke}" BorderThickness="1" CornerRadius="4" Padding="2" VerticalAlignment="Center" Margin="12,0,0,0">
         <StackPanel Orientation="Horizontal">
           <RadioButton x:Name="GridChoice" Style="{StaticResource Choice}" GroupName="View" Tag="{StaticResource IconGrid}" Margin="0" IsChecked="True" Checked="OnViewChanged" AutomationProperties.Name="Kacheln" />
           <RadioButton x:Name="ListChoice" Style="{StaticResource Choice}" GroupName="View" Tag="{StaticResource IconList}" Margin="0" Checked="OnViewChanged" AutomationProperties.Name="Liste" />
         </StackPanel>
       </Border>
-      <Grid>
-        <WrapPanel x:Name="NormalBar">
-          <Button x:Name="NewButton" Style="{StaticResource Primary}" Tag="{StaticResource IconPlus}" Content="Neue Notiz" Padding="22,6" Click="OnNew" />
-          <Button x:Name="ImportButton" Tag="{StaticResource IconImport}" Content="Importieren" Padding="22,6" ToolTip="PDF oder Grafik importieren" Click="OnImport" />
-          <Button x:Name="SelectButton" Tag="{StaticResource IconCheck}" Content="Auswählen" Padding="22,6" ToolTip="Notizen auswählen, als PDF exportieren oder in den Papierkorb legen" Click="OnStartSelecting" />
-          <Button x:Name="FolderMenuButton" Tag="{StaticResource IconFolder}" Content="Ordner …" Padding="22,6" Visibility="Collapsed" Click="OnFolderMenu" ToolTip="Ordner umbenennen, löschen, Unterordner anlegen" />
-        </WrapPanel>
-        <WrapPanel x:Name="SelectBar" Visibility="Collapsed">
-          <Button x:Name="ExportSelectionButton" Style="{StaticResource Primary}" Tag="{StaticResource IconExport}" Padding="22,6" Click="OnExportSelection" />
-          <Button x:Name="TrashSelectionButton" Tag="{StaticResource IconDelete}" Content="In den Papierkorb" Padding="22,6" Click="OnTrashSelection" ToolTip="Ausgewählte Notizen in den Papierkorb legen" />
-          <Button x:Name="SelectAllButton" MinWidth="190" Click="OnSelectAll" />
-          <Button x:Name="StopSelectingButton" Content="Auswahl beenden" Click="OnStopSelecting" />
-          <TextBlock x:Name="HiddenSelection" Style="{StaticResource SmallText}" VerticalAlignment="Center" Margin="10,0" />
-        </WrapPanel>
+      <Grid DockPanel.Dock="Right" Width="360" VerticalAlignment="Center" Margin="16,0,0,0">
+        <TextBox x:Name="SearchBox" Padding="12,0,48,0" MaxLength="200" TextChanged="OnSearch" AutomationProperties.Name="Notizen nach Titel suchen" />
+        <TextBlock x:Name="SearchHint" Text="Alle Notizen durchsuchen" Foreground="{DynamicResource FaintInk}" VerticalAlignment="Center" Margin="14,0,48,0" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" />
+        <Path Style="{StaticResource Icon}" Data="{StaticResource IconSearch}" Stroke="{DynamicResource MutedInk}" HorizontalAlignment="Right" Margin="0,0,14,0" IsHitTestVisible="False" />
+        <Button x:Name="ClearSearchButton" Style="{StaticResource Flat}" Tag="{StaticResource IconClose}" HorizontalAlignment="Right" Margin="0" Visibility="Collapsed" Click="OnClearSearch" AutomationProperties.Name="Suche löschen" />
       </Grid>
+      <StackPanel VerticalAlignment="Center">
+        <TextBlock x:Name="ParentPath" Style="{StaticResource SmallText}" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
+        <TextBlock x:Name="Heading" Style="{StaticResource PageTitle}" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
     </DockPanel>
-    <!-- Hinweis nach „In den Papierkorb“ (ab 0.12.0) -->
-    <Border x:Name="NoticeBar" DockPanel.Dock="Top" Visibility="Collapsed" Background="{StaticResource AccentSoft}" CornerRadius="8" Padding="16,4,6,4" Margin="5,0,17,12">
+    <Grid DockPanel.Dock="Top" Margin="4,0,20,12">
+      <WrapPanel x:Name="NormalBar">
+        <Button x:Name="NewButton" Style="{StaticResource Primary}" Tag="{StaticResource IconPlus}" Content="Neue Notiz" Padding="16,4" Click="OnNew" />
+        <Button x:Name="ImportButton" Tag="{StaticResource IconImport}" Content="Importieren" Padding="16,4" ToolTip="PDF oder Grafik importieren" Click="OnImport" />
+        <Button x:Name="SelectButton" Tag="{StaticResource IconCheck}" Content="Auswählen" Padding="16,4" ToolTip="Notizen auswählen, als PDF exportieren oder in den Papierkorb legen" Click="OnStartSelecting" />
+        <Button x:Name="FolderMenuButton" Tag="{StaticResource IconFolder}" Content="Ordner …" Padding="16,4" Visibility="Collapsed" Click="OnFolderMenu" ToolTip="Ordner umbenennen, löschen, Unterordner anlegen" />
+      </WrapPanel>
+      <WrapPanel x:Name="SelectBar" Visibility="Collapsed">
+        <Button x:Name="ExportSelectionButton" Style="{StaticResource Primary}" Tag="{StaticResource IconExport}" Padding="16,4" Click="OnExportSelection" />
+        <Button x:Name="TrashSelectionButton" Tag="{StaticResource IconDelete}" Content="In den Papierkorb" Padding="16,4" Click="OnTrashSelection" ToolTip="Ausgewählte Notizen in den Papierkorb legen" />
+        <Button x:Name="SelectAllButton" MinWidth="180" Click="OnSelectAll" />
+        <Button x:Name="StopSelectingButton" Content="Auswahl beenden" Click="OnStopSelecting" />
+        <TextBlock x:Name="HiddenSelection" Style="{StaticResource SmallText}" VerticalAlignment="Center" Margin="12,0" />
+      </WrapPanel>
+    </Grid>
+    <!-- Hinweis nach „In den Papierkorb“ (ab 0.12.0), ab 0.21.0 als InfoBar -->
+    <Border x:Name="NoticeBar" DockPanel.Dock="Top" Visibility="Collapsed" Style="{StaticResource InfoBar}" Margin="8,0,24,12">
       <DockPanel>
+        <Path DockPanel.Dock="Left" Style="{StaticResource Icon}" Data="{StaticResource IconInfo}" Stroke="{DynamicResource Accent}" Margin="0,0,12,0" />
         <Button DockPanel.Dock="Right" Style="{StaticResource Flat}" Tag="{StaticResource IconClose}" Margin="0" Click="OnHideNotice" AutomationProperties.Name="Hinweis schließen" />
-        <TextBlock x:Name="NoticeText" FontSize="18" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <TextBlock x:Name="NoticeText" TextWrapping="Wrap" VerticalAlignment="Center" />
       </DockPanel>
     </Border>
     <ScrollViewer x:Name="NotesScroller" VerticalScrollBarVisibility="Auto" PanningMode="VerticalOnly" Focusable="False">
       <StackPanel Margin="0,0,12,24">
-        <WrapPanel x:Name="Subfolders" Margin="5,0,5,8" />
-        <TextBlock x:Name="Empty" FontSize="20" Foreground="{StaticResource MutedInk}" Margin="8,60" HorizontalAlignment="Center" TextWrapping="Wrap" />
+        <WrapPanel x:Name="Subfolders" Margin="4,0,4,12" />
+        <TextBlock x:Name="Empty" Foreground="{DynamicResource MutedInk}" Margin="8,60" HorizontalAlignment="Center" TextWrapping="Wrap" />
         <ItemsControl x:Name="Notes" Focusable="False" SizeChanged="OnNotesSize" />
       </StackPanel>
     </ScrollViewer>

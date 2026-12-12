@@ -6,7 +6,7 @@ using Randnotiz.Core;
 
 namespace Randnotiz.App;
 
-/// <summary>Einstellungen: Bedienung (ab 0.20.0), Sicherung und Wiederherstellung, Version der laufenden App.</summary>
+/// <summary>Einstellungen: Bedienung (ab 0.20.0), Design (ab 0.21.0), Sicherung und Wiederherstellung, Version der laufenden App.</summary>
 public partial class SettingsView : UserControl
 {
     private readonly ToolSettings _tools;
@@ -19,6 +19,7 @@ public partial class SettingsView : UserControl
         _tools = tools;
         (tools.UseWheel ? WheelChoice : ToolbarChoice).IsChecked = true;
         ShowToolChoiceHint();
+        (tools.Theme switch { AppTheme.Light => LightChoice, AppTheme.Dark => DarkChoice, _ => SystemChoice }).IsChecked = true;
         var version = Running;
         VersionText.Text = version.ToString();
         var architecture = RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant() switch { "arm64" => "ARM64", var other => other };
@@ -36,6 +37,15 @@ public partial class SettingsView : UserControl
         if (_tools is null) return; // während InitializeComponent
         _tools.SetUseWheel(WheelChoice.IsChecked == true);
         ShowToolChoiceHint();
+    }
+
+    /// <summary>Design (ab 0.21.0); gilt sofort für die ganze App.</summary>
+    private void OnThemeChoice(object s, RoutedEventArgs e)
+    {
+        if (_tools is null) return; // während InitializeComponent
+        var theme = LightChoice.IsChecked == true ? AppTheme.Light : DarkChoice.IsChecked == true ? AppTheme.Dark : AppTheme.System;
+        _tools.SetTheme(theme);
+        ThemeManager.Apply(theme);
     }
 
     private void ShowToolChoiceHint()

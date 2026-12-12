@@ -57,7 +57,7 @@ internal static class WheelModeUiTests
         Check(editor.UsesWheel && !Find<WrapPanel>(editor, "ToolRow").IsVisible && dock.IsVisible, "Notiz: keine Werkzeugzeile, Werkzeugblock unten rechts");
         Check(new[] { "BackButton", "WhiteboardButton", "InsertButton", "PaperButton", "ExportButton", "MoreButton" }.All(n => Find<Button>(editor, n).IsVisible),
             "Titelzeile mit Zurück, Whiteboard Mode, Einfügen, Papier, Exportieren und Ansicht bleibt");
-        Check(knob.ActualWidth >= 56 && knob.ActualHeight >= 56 && undo.ActualWidth >= 56 && redo.ActualWidth >= 56,
+        Check(knob.ActualWidth >= 48 && knob.ActualHeight >= 48 && undo.ActualWidth >= 48 && redo.ActualWidth >= 48,
             $"Knöpfe im Werkzeugblock groß genug für den Stift ({undo.ActualWidth:0}, {redo.ActualWidth:0}, {knob.ActualWidth:0} × {knob.ActualHeight:0})");
         Check(knob.Tag == editor.FindResource("IconPen") && knob.Content is FrameworkElement, "Werkzeugknopf zeigt Stift und seine Farbe");
         Check(!undo.IsEnabled && !redo.IsEnabled, "Rückgängig und Wiederholen anfangs gesperrt");

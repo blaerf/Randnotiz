@@ -43,6 +43,14 @@ public sealed class WhiteboardOverlay : Canvas
     /// <summary>Tipp mit Stift oder Maus neben Rad und Feld: Werte übernehmen, Rad schließen.</summary>
     public event Action? Dismissed;
 
+    /// <summary>Trennlinie in der Farbe des gültigen Designs (ab 0.21.0).</summary>
+    private static Border Divider()
+    {
+        var line = new Border { Height = 1, Margin = new Thickness(0, 8, 0, 4) };
+        line.SetResourceReference(Border.BackgroundProperty, "Line");
+        return line;
+    }
+
     public WhiteboardOverlay()
     {
         Background = null;
@@ -74,7 +82,7 @@ public sealed class WhiteboardOverlay : Canvas
             Children =
             {
                 new TextBlock { Text = "Stiftdruck", FontWeight = FontWeights.SemiBold },
-                new TextBlock { Text = "Linienstärke an den Druck anpassen", Style = (Style)Application.Current.FindResource("SmallText"), FontSize = 15, TextWrapping = TextWrapping.Wrap },
+                new TextBlock { Text = "Linienstärke an den Druck anpassen", Style = (Style)Application.Current.FindResource("SmallText"), TextWrapping = TextWrapping.Wrap },
             },
         });
         var rulerRow = new DockPanel { Margin = new Thickness(0, 0, 0, 0) };
@@ -86,7 +94,7 @@ public sealed class WhiteboardOverlay : Canvas
             Children =
             {
                 new TextBlock { Text = "Lineal", FontWeight = FontWeights.SemiBold },
-                new TextBlock { Text = "Gerade Linien an der Kante; Hilfsmittel, nicht im PDF", Style = (Style)Application.Current.FindResource("SmallText"), FontSize = 15, TextWrapping = TextWrapping.Wrap },
+                new TextBlock { Text = "Gerade Linien an der Kante; Hilfsmittel, nicht im PDF", Style = (Style)Application.Current.FindResource("SmallText"), TextWrapping = TextWrapping.Wrap },
             },
         });
         var shapesRow = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
@@ -98,7 +106,7 @@ public sealed class WhiteboardOverlay : Canvas
             Children =
             {
                 new TextBlock { Text = "Formen erkennen", FontWeight = FontWeights.SemiBold },
-                new TextBlock { Text = "Form zeichnen, Stift am Ende kurz ruhig halten", Style = (Style)Application.Current.FindResource("SmallText"), FontSize = 15, TextWrapping = TextWrapping.Wrap },
+                new TextBlock { Text = "Form zeichnen, Stift am Ende kurz ruhig halten", Style = (Style)Application.Current.FindResource("SmallText"), TextWrapping = TextWrapping.Wrap },
             },
         });
         ToolRows = new StackPanel
@@ -107,7 +115,7 @@ public sealed class WhiteboardOverlay : Canvas
             {
                 new TextBlock { Text = "Deckkraft", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 0) },
                 opacityRow,
-                new Border { Height = 1, Background = (Brush)Application.Current.FindResource("Line"), Margin = new Thickness(0, 8, 0, 4) },
+                Divider(),
                 pressureRow,
             },
         };
@@ -115,7 +123,7 @@ public sealed class WhiteboardOverlay : Canvas
         {
             Style = (Style)Application.Current.FindResource("PopupCard"),
             Margin = new Thickness(0),
-            Padding = new Thickness(20, 14, 20, 12),
+            Padding = new Thickness(16, 12, 16, 12),
             Width = PanelWidth,
             Visibility = Visibility.Collapsed,
             Child = new StackPanel
@@ -124,7 +132,7 @@ public sealed class WhiteboardOverlay : Canvas
                 {
                     DetailsTitle,
                     ToolRows,
-                    new Border { Height = 1, Background = (Brush)Application.Current.FindResource("Line"), Margin = new Thickness(0, 8, 0, 4) },
+                    Divider(),
                     rulerRow,
                     shapesRow,
                 },
@@ -136,7 +144,7 @@ public sealed class WhiteboardOverlay : Canvas
         // Rotes „!“ oben rechts, solange nicht gespeichert werden kann (die Statuszeile ist ausgeblendet). Nimmt keine Berührung an.
         _saveProblem = new Border
         {
-            Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Background = new SolidColorBrush(Color.FromRgb(0xC4, 0x2B, 0x1C)),
+            Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Background = new SolidColorBrush(Color.FromRgb(0xC4, 0x2B, 0x1C)), // auf dem weißen Blatt, darum fest
             Visibility = Visibility.Collapsed, IsHitTestVisible = false,
             Child = new TextBlock { Text = "!", Foreground = Brushes.White, FontWeight = FontWeights.Bold, FontSize = 18, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
         };

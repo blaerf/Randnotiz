@@ -29,6 +29,8 @@
   <Geometry x:Key="IconChevron">M8,10 L12,14 L16,10</Geometry>
   <Geometry x:Key="IconCloudUp">M8,18 H6.5 A4,4 0 0 1 6.5,10 A6,6 0 0 1 18,9.5 A4.3,4.3 0 0 1 17.5,18 H16 M12,20 V12 M9,15 L12,12 L15,15</Geometry>
   <Geometry x:Key="IconCloudDown">M8,18 H6.5 A4,4 0 0 1 6.5,10 A6,6 0 0 1 18,9.5 A4.3,4.3 0 0 1 17.5,18 H16 M12,12 V20 M9,17 L12,20 L15,17</Geometry>
+  <Geometry x:Key="IconTheme">M12,3 A9,9 0 1 1 11.99,3 Z M12,3 V21 M12,7.5 H19 M12,12 H21 M12,16.5 H19</Geometry>
+  <Geometry x:Key="IconInfo">M12,3 A9,9 0 1 1 11.99,3 Z M12,11 V16.5 M12,7.6 V7.8</Geometry>
   <Geometry x:Key="IconCheck">M5,12.5 L10,17.5 L19,7.5</Geometry>
   <Geometry x:Key="IconLasso">M12,4 C17,4 20.5,6.5 20.5,10 C20.5,13.5 17,15.5 12.5,15.5 C9.5,15.5 8,16.5 8,18 C8,19.5 9.5,20.5 11,20.5 M12.5,15.5 C7,15.5 3.5,13.5 3.5,10 C3.5,6.5 7,4 12,4</Geometry>
   <Geometry x:Key="IconCopy">M8,8 H19 V21 H8 Z M5,16 H4 V3 H15 V5</Geometry>

@@ -154,7 +154,7 @@ internal static class WhiteboardUiTests
     {
         var surface = Find<InkSurface>(editor, "Surface");
         var button = Find<Button>(editor, "WhiteboardButton");
-        Check(button.IsVisible && button.ActualHeight >= 56 && (string)button.Content == "Whiteboard Mode", "Schaltfläche „Whiteboard Mode“ in der Notiz sichtbar");
+        Check(button.IsVisible && button.ActualHeight >= 48 && (string)button.Content == "Whiteboard Mode", "Schaltfläche „Whiteboard Mode“ in der Notiz sichtbar");
         var names = new[] { "PDF-Seite", "linierte Seite mit allen Werkzeugen", "Bildseite", "karierte Seite mit Objekten", "kleine gepunktete Seite", "leere Seite" };
         for (var i = 0; i < names.Length; i++)
         {

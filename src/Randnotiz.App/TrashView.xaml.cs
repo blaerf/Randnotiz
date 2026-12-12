@@ -107,16 +107,17 @@ public partial class TrashView : UserControl
         _previews[item.Id] = preview;
         var previewFrame = new Border
         {
-            Width = PreviewWidth, Height = PreviewHeight, Margin = new Thickness(0, 0, 18, 0), Background = Brushes.White,
-            BorderBrush = (Brush)FindResource("Line"), BorderThickness = new Thickness(1), ClipToBounds = true, Child = preview,
+            Width = PreviewWidth, Height = PreviewHeight, Margin = new Thickness(0, 0, 16, 0), Background = Brushes.White,
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), ClipToBounds = true, Child = preview,
         };
+        previewFrame.SetResourceReference(Border.BorderBrushProperty, "CardStroke");
 
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
         text.Children.Add(KindTag(item));
-        text.Children.Add(new TextBlock { Text = title, FontSize = 21, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 2) });
+        text.Children.Add(new TextBlock { Text = title, FontSize = 20, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 4) });
         if (item.Entry is { } entry)
         {
-            text.Children.Add(new TextBlock { Text = DeletedText(entry), FontSize = 18, TextWrapping = TextWrapping.Wrap });
+            text.Children.Add(new TextBlock { Text = DeletedText(entry), TextWrapping = TextWrapping.Wrap });
             text.Children.Add(new TextBlock { Text = OriginOf(entry), Style = (Style)FindResource("SmallText"), TextWrapping = TextWrapping.Wrap });
         }
         else text.Children.Add(new TextBlock { Text = "Nicht lesbar: " + item.Error, Style = (Style)FindResource("SmallText"), TextWrapping = TextWrapping.Wrap });
@@ -124,13 +125,13 @@ public partial class TrashView : UserControl
         var buttons = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         if (item.Entry is not null)
         {
-            var restore = new Button { Name = "Restore" + name, Style = (Style)FindResource("Primary"), Tag = FindResource("IconUndo"), Content = "Wiederherstellen", MinWidth = 250, MinHeight = 60 };
+            var restore = new Button { Name = "Restore" + name, Style = (Style)FindResource("Primary"), Tag = FindResource("IconUndo"), Content = "Wiederherstellen", MinWidth = 240 };
             AutomationProperties.SetName(restore, "Wiederherstellen: " + title);
             restore.Click += (_, _) => RestoreRequested?.Invoke(item);
             Register(restore);
             buttons.Children.Add(restore);
         }
-        var delete = new Button { Name = "Delete" + name, Tag = FindResource("IconDelete"), Content = "Endgültig löschen", MinWidth = 250, MinHeight = 60 };
+        var delete = new Button { Name = "Delete" + name, Tag = FindResource("IconDelete"), Content = "Endgültig löschen", MinWidth = 240 };
         AutomationProperties.SetName(delete, "Endgültig löschen: " + title);
         delete.Click += (_, _) => DeleteRequested?.Invoke(item);
         Register(delete);
@@ -142,7 +143,7 @@ public partial class TrashView : UserControl
         row.Children.Add(previewFrame);
         row.Children.Add(buttons);
         row.Children.Add(text);
-        var card = new Border { Style = (Style)FindResource("Card"), Padding = new Thickness(16, 14, 16, 14), Margin = new Thickness(8, 4, 8, 8), Child = row, Name = "Entry" + name };
+        var card = new Border { Style = (Style)FindResource("Card"), Padding = new Thickness(16), Margin = new Thickness(8, 4, 8, 4), Child = row, Name = "Entry" + name };
         AutomationProperties.SetName(card, $"{KindOf(item)}: {title}");
         return card;
     }
@@ -156,13 +157,16 @@ public partial class TrashView : UserControl
     /// <summary>Kleines Schild: ganze Notiz oder einzelne Seite, mit Symbol.</summary>
     private FrameworkElement KindTag(TrashItem item)
     {
-        var icon = new Path { Style = (Style)FindResource("Icon"), Data = (Geometry)FindResource(item.Entry?.Kind == TrashKind.Page ? "IconPaper" : "IconNote"), Width = 20, Height = 20, Stretch = Stretch.Uniform, Margin = new Thickness(0, 0, 6, 0) };
-        var label = new TextBlock { Text = KindOf(item), FontSize = 16, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-        return new Border
+        var icon = new Path { Style = (Style)FindResource("Icon"), Data = (Geometry)FindResource(item.Entry?.Kind == TrashKind.Page ? "IconPaper" : "IconNote"), Margin = new Thickness(0, 0, 4, 0) };
+        var label = new TextBlock { Text = KindOf(item), FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
+        label.SetResourceReference(TextBlock.ForegroundProperty, "MutedInk");
+        var badge = new Border
         {
-            Background = (Brush)FindResource("AccentTile"), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 3, 10, 3), HorizontalAlignment = HorizontalAlignment.Left,
+            CornerRadius = new CornerRadius(4), Padding = new Thickness(8, 2, 8, 2), HorizontalAlignment = HorizontalAlignment.Left,
             Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, label } },
         };
+        badge.SetResourceReference(Border.BackgroundProperty, "InfoBack");
+        return badge;
     }
 
     private async Task LoadPreviewsAsync(Task earlier)

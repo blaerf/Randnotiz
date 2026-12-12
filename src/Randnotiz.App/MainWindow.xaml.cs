@@ -42,6 +42,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         _store = store;
         _tools = new ToolSettings(Path.Combine(store.Root, "werkzeuge.json"));
+        ThemeManager.Apply(_tools.Theme);
         _folders = new FolderStore(store);
         _trash = new Trash(store);
         _browse = new BrowseView(store, _folders, _trash, _tools);
@@ -63,7 +64,7 @@ public partial class MainWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        TitleBar.SetColors(this, (SolidColorBrush)FindResource("Frame"), (SolidColorBrush)FindResource("Ink"));
+        ThemeManager.ColorTitleBar(this);
     }
 
     /// <summary>Ohne Tastaturfokus (Whiteboard Mode) landen Tasten nur beim Fenster; die offene Notiz bekommt sie trotzdem.</summary>

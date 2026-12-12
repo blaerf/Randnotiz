@@ -1,0 +1,68 @@
+<!-- Helles Design. Werte aus docs/design/fluent_design_guidelines.md (ab 0.21.0).
+     Beide Farbsets haben dieselben Schlüssel; ThemeManager tauscht sie aus. Darum überall DynamicResource. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Fenster und Navigation (mica-base) -->
+  <SolidColorBrush x:Key="Frame" Color="#FFF3F3F3" />
+  <!-- Inhaltsfläche (layer-default) -->
+  <SolidColorBrush x:Key="Content" Color="#B2FFFFFF" />
+  <!-- Karten (card-default) -->
+  <SolidColorBrush x:Key="Surface" Color="#FFFFFFFF" />
+  <!-- Karten zweite Ebene, Fußzeile von Dialogen (card-secondary) -->
+  <SolidColorBrush x:Key="SurfaceAlt" Color="#FFF9F9F9" />
+  <!-- Aufklappmenüs. Ohne Unschärfe in WPF: deckende Ersatzfarbe von Acrylic wie in WinUI -->
+  <SolidColorBrush x:Key="Flyout" Color="#FFF9F9F9" />
+  <!-- Fläche hinter dem Blatt -->
+  <SolidColorBrush x:Key="Desk" Color="#FFE6E6E6" />
+  <!-- Trennlinien (stroke-divider) -->
+  <SolidColorBrush x:Key="Line" Color="#14000000" />
+  <!-- Rand von Karten (stroke-card) -->
+  <SolidColorBrush x:Key="CardStroke" Color="#0F000000" />
+  <!-- Rand von Bedienelementen (stroke-control) -->
+  <SolidColorBrush x:Key="ControlStroke" Color="#0F000000" />
+  <!-- Unterkante von Knöpfen und Feldern (stroke-control-bottom) -->
+  <SolidColorBrush x:Key="ControlStrokeBottom" Color="#71000000" />
+  <!-- Knopf (control-fill-default) -->
+  <SolidColorBrush x:Key="ControlFill" Color="#B2FFFFFF" />
+  <!-- Knopf unter dem Zeiger (control-fill-secondary) -->
+  <SolidColorBrush x:Key="ControlFillHover" Color="#80F9F9F9" />
+  <!-- Knopf gedrückt (control-fill-tertiary) -->
+  <SolidColorBrush x:Key="ControlFillPress" Color="#4CF9F9F9" />
+  <!-- Eingabefeld mit Fokus (control-fill-input-active) -->
+  <SolidColorBrush x:Key="InputActive" Color="#FFFFFFFF" />
+  <!-- Schlichte Knöpfe und Listen unter dem Zeiger (subtle-fill-secondary) -->
+  <SolidColorBrush x:Key="Hover" Color="#09000000" />
+  <!-- Schlichte Knöpfe gedrückt (subtle-fill-tertiary) -->
+  <SolidColorBrush x:Key="Press" Color="#06000000" />
+  <!-- Text (text-primary) -->
+  <SolidColorBrush x:Key="Ink" Color="#E4000000" />
+  <!-- Nebentext (text-secondary) -->
+  <SolidColorBrush x:Key="MutedInk" Color="#9B000000" />
+  <!-- Schwacher Text (text-tertiary) -->
+  <SolidColorBrush x:Key="FaintInk" Color="#71000000" />
+  <!-- Gesperrter Text (text-disabled) -->
+  <SolidColorBrush x:Key="DisabledInk" Color="#5C000000" />
+  <!-- Text auf Akzent (text-on-accent) -->
+  <SolidColorBrush x:Key="OnAccent" Color="#FFFFFFFF" />
+  <!-- Akzent (accent-default) -->
+  <SolidColorBrush x:Key="Accent" Color="#FF005FB8" />
+  <!-- Akzent unter dem Zeiger (accent-secondary) -->
+  <SolidColorBrush x:Key="AccentHover" Color="#E6005FB8" />
+  <!-- Akzent gedrückt (accent-tertiary) -->
+  <SolidColorBrush x:Key="AccentPress" Color="#CC005FB8" />
+  <!-- Text in Akzentfarbe (accent-text) -->
+  <SolidColorBrush x:Key="AccentText" Color="#FF003E92" />
+  <!-- Ausgewählte Einträge: zarter Akzentton (Ergänzung) -->
+  <SolidColorBrush x:Key="AccentSoft" Color="#1A005FB8" />
+  <!-- Kachel hinter Symbolen (Ergänzung) -->
+  <SolidColorBrush x:Key="AccentTile" Color="#0F005FB8" />
+  <!-- Hinweisleiste (status-info-bg) -->
+  <SolidColorBrush x:Key="InfoBack" Color="#FFF4F4F4" />
+  <!-- Fehler (status-danger-fg) -->
+  <SolidColorBrush x:Key="Problem" Color="#FFC42B1C" />
+  <!-- Fehlerfläche (status-danger-bg) -->
+  <SolidColorBrush x:Key="ProblemBack" Color="#FFFDE7E9" />
+  <!-- Abdunkeln hinter Dialogen -->
+  <SolidColorBrush x:Key="Overlay" Color="#4D000000" />
+  <!-- Bildlaufleiste -->
+  <SolidColorBrush x:Key="ScrollBarFill" Color="#71000000" />
+</ResourceDictionary>

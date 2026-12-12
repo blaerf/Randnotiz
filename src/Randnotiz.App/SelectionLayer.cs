@@ -12,9 +12,9 @@ internal sealed class SelectionLayer : FrameworkElement
     /// <summary>Abstand des Rahmens um die Striche, in Bildschirmpunkten. Innerhalb des Rahmens greift der Stift die Auswahl.</summary>
     public const double FramePadding = 12;
 
-    private static readonly Color AccentColor = Color.FromRgb(0x05, 0x69, 0x5F);
+    private static readonly Color AccentColor = Color.FromRgb(0x00, 0x5F, 0xB8);
     private static readonly Brush Accent = Frozen(new SolidColorBrush(AccentColor));
-    private static readonly Brush Tint = Frozen(new SolidColorBrush(Color.FromArgb(0x14, 0x05, 0x69, 0x5F)));
+    private static readonly Brush Tint = Frozen(new SolidColorBrush(Color.FromArgb(0x14, 0x00, 0x5F, 0xB8)));
 
     private IReadOnlyList<Point> _lasso = [];
     private Rect? _frame;

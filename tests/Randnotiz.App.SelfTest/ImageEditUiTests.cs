@@ -69,7 +69,7 @@ internal static class ImageEditUiTests
         // --- Auswahl und Drehgriff ---
         pen.Tap(surface, Center(image.Bounds));
         Check(surface.SelectedObjectId == image.Id && Find<Button>(editor, "CropButton").IsVisible, "Bild gewählt: „Zuschneiden“ sichtbar");
-        Check(Find<Button>(editor, "CropButton").ActualHeight >= 56, "„Zuschneiden“ ist groß genug");
+        Check(Find<Button>(editor, "CropButton").ActualHeight >= 48, "„Zuschneiden“ ist groß genug");
         Check(Find<TextBlock>(editor, "ObjectHint").Text.Contains("(0°)"), "Hinweis zeigt die Drehung");
         await Settle();
         Shot(win, "bild-1-gewaehlt");
@@ -132,7 +132,7 @@ internal static class ImageEditUiTests
         Tap(pen, editor, "CropButton");
         Check(surface.IsCropping && Find<Button>(editor, "CropApplyButton").IsVisible && !Find<Button>(editor, "DeleteObjectButton").IsVisible, "Zuschneiden beginnt, Leiste zeigt Übernehmen/Abbrechen");
         foreach (var name in new[] { "CropApplyButton", "CropCancelButton", "CropWholeButton" })
-            Check(Find<Button>(editor, name).ActualHeight >= 56, name + " ist groß genug");
+            Check(Find<Button>(editor, name).ActualHeight >= 48, name + " ist groß genug");
         await Settle();
         await Task.Delay(1200);
         Shot(win, "bild-5-zuschneiden-start");

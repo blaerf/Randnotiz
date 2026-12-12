@@ -41,15 +41,15 @@ public sealed class ConflictDialog : LibraryDialog<ConflictAnswer?>
     {
         var description = inTrash ? DescribeTrashed(note) : Describe(note);
         var text = new StackPanel { Margin = new Thickness(8, 6, 0, 6) };
-        text.Children.Add(new TextBlock { Text = label, FontSize = 22, FontWeight = FontWeights.SemiBold });
-        text.Children.Add(new TextBlock { Text = note.Title, FontSize = 20, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
-        text.Children.Add(new TextBlock { Text = description, FontSize = 18, TextWrapping = TextWrapping.Wrap });
+        text.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.SemiBold });
+        text.Children.Add(new TextBlock { Text = note.Title, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
+        text.Children.Add(new TextBlock { Text = description, Style = (Style)Application.Current.FindResource("SmallText"), TextWrapping = TextWrapping.Wrap });
         var choice = new RadioButton
         {
-            GroupName = "Version", Style = (Style)Application.Current.FindResource("Choice"), MinHeight = 110, Margin = new Thickness(3, 4, 3, 4),
-            Content = text, Tag = Application.Current.FindResource(icon), HorizontalContentAlignment = HorizontalAlignment.Left,
-            BorderBrush = (System.Windows.Media.Brush)Application.Current.FindResource("Line"),
+            GroupName = "Version", Style = (Style)Application.Current.FindResource("Choice"), MinHeight = 96, Margin = new Thickness(4),
+            Content = text, Tag = Application.Current.FindResource(icon), HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 4, 12, 4),
         };
+        choice.SetResourceReference(BorderBrushProperty, "ControlStroke");
         AutomationProperties.SetName(choice, $"{label}: {note.Title}, {description}");
         choice.Checked += (_, _) =>
         {

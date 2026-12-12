@@ -8,7 +8,7 @@ namespace Randnotiz.App;
 /// <summary>Alles außerhalb des Editors: links die Leiste, rechts die Übersicht oder die Einstellungen.</summary>
 public partial class BrowseView : UserControl
 {
-    private const double OpenPaneWidth = 300, ClosedPaneWidth = 76;
+    private const double OpenPaneWidth = 320, ClosedPaneWidth = 60;
     /// <summary>Schmalere Fenster klappen die Leiste von selbst ein.</summary>
     private const double NarrowWindow = 900;
 
@@ -86,7 +86,7 @@ public partial class BrowseView : UserControl
         FolderTree.Children.Clear();
         foreach (var (folder, depth) in _folders.Tree()) FolderTree.Children.Add(CreateFolderItem(folder, depth));
         if (_folders.Error is not null)
-            FolderTree.Children.Add(new TextBlock { Text = "Ordner nicht lesbar. Alle Notizen sind noch da.", FontSize = 16, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(26, 4, 12, 4) });
+            FolderTree.Children.Add(new TextBlock { Text = "Ordner nicht lesbar. Alle Notizen sind noch da.", FontSize = 14, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 4, 12, 4) });
         if (open is not { } openId) return;
 
         var item = FindFolderItem(openId)
@@ -103,7 +103,7 @@ public partial class BrowseView : UserControl
         {
             Style = (Style)FindResource("NavItem"), GroupName = "Nav", Tag = FindResource("IconFolder"), DataContext = folder.Id,
             Content = new TextBlock { Text = folder.Name, TextTrimming = TextTrimming.CharacterEllipsis },
-            Margin = new Thickness(8 + FolderIndent.Of(depth), 1, 8, 1),
+            Margin = new Thickness(4 + FolderIndent.Of(depth), 2, 4, 2),
             ToolTip = folder.Name,
         };
         AutomationProperties.SetName(item, "Ordner " + folder.Name);

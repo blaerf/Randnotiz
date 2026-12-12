@@ -18,7 +18,7 @@ namespace Randnotiz.App.SelfTest;
 /// gehen wie in den anderen Tests direkt an die Schreibfläche. Alles simuliert (Wine), kein Surface-Nachweis.</summary>
 internal static class LassoUiTests
 {
-    private static readonly Color AccentFrame = Color.FromRgb(0x05, 0x69, 0x5F);
+    private static readonly Color AccentFrame = Color.FromRgb(0x00, 0x5F, 0xB8); // Windows-Blau ab 0.21.0
 
     public static async Task Run(string dir)
     {
@@ -55,7 +55,7 @@ internal static class LassoUiTests
 
         var pen = new FakePen(win);
         var selectButton = Find<RadioButton>(editor, "SelectTool");
-        Check(selectButton.ActualHeight >= 56 && selectButton.ActualWidth >= 56, "„Auswählen“ ist groß genug");
+        Check(selectButton.ActualHeight >= 48 && selectButton.ActualWidth >= 48, "„Auswählen“ ist groß genug");
         var toolbar = (Panel)VisualTreeHelper.GetParent(selectButton);
         Console.WriteLine($"    Leiste {toolbar.ActualWidth:0}: " + string.Join(" ", toolbar.Children.Cast<FrameworkElement>().Select(e => $"{e.Name}={e.ActualWidth:0}")));
         Check(Find<Button>(editor, "InsertButton").TranslatePoint(new Point(0, 0), Find<Button>(editor, "PaperButton")).Y == 0, "„Einfügen“ steht in der Titelzeile neben „Papier“");
@@ -68,7 +68,7 @@ internal static class LassoUiTests
         var paste = Find<Button>(editor, "PasteButton");
         await Settle();
         Check(bar.IsVisible && !copy.IsEnabled && !paste.IsEnabled, "Leiste sichtbar, Kopieren und Einfügen noch gesperrt");
-        Check(copy.ActualHeight >= 56 && paste.ActualHeight >= 56 && copy.ActualWidth >= 120 && paste.ActualWidth >= 120,
+        Check(copy.ActualHeight >= 48 && paste.ActualHeight >= 48 && copy.ActualWidth >= 100 && paste.ActualWidth >= 100,
             $"Kopieren/Einfügen groß genug ({copy.ActualWidth:0} × {copy.ActualHeight:0}, {paste.ActualWidth:0} × {paste.ActualHeight:0})");
         Shot(win, "lasso-1-leiste");
 

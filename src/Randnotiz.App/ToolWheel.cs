@@ -56,6 +56,9 @@ public sealed class ToolWheel : FrameworkElement
         Focusable = false;
         Effect = new DropShadowEffect { BlurRadius = 22, ShadowDepth = 4, Direction = 270, Opacity = 0.28 };
         Stylus.SetIsPressAndHoldEnabled(this, false);
+        // Farben aus dem gültigen Design (ab 0.21.0); beim Wechsel neu zeichnen
+        Loaded += (_, _) => ThemeManager.Changed += InvalidateVisual;
+        Unloaded += (_, _) => ThemeManager.Changed -= InvalidateVisual;
         Stylus.SetIsFlicksEnabled(this, false);
         Stylus.SetIsTapFeedbackEnabled(this, false);
         AutomationProperties.SetName(this, "Werkzeugrad");
@@ -299,8 +302,8 @@ public sealed class ToolWheel : FrameworkElement
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
 
         // Grundscheibe und Außenring
-        dc.DrawEllipse(Res("Surface"), line, center, G.Radius, G.Radius);
-        dc.DrawEllipse(Brushes.White, line, center, G.ToolOuter, G.ToolOuter);
+        dc.DrawEllipse(Res("Flyout"), line, center, G.Radius, G.Radius);
+        dc.DrawEllipse(Res("Surface"), line, center, G.ToolOuter, G.ToolOuter);
 
         // Werkzeugsegmente; das aktive grün, ein gerade gedrücktes hellgrün
         var half = G.SegmentAngle(_order) / 2;
@@ -312,9 +315,9 @@ public sealed class ToolWheel : FrameworkElement
             var active = tool == _tool;
             var pressed = _press is { Part: WheelPart.Tool } p && p.Index == index;
             var hovered = Hovered(WheelPart.Tool, index);
-            var fill = active ? (hovered ? Res("AccentHover") : accent) : pressed ? Res("Press") : hovered ? Res("AccentTile") : Brushes.White;
+            var fill = active ? (hovered ? Res("AccentHover") : accent) : pressed ? Res("Press") : hovered ? Res("AccentTile") : Res("Surface");
             dc.DrawGeometry(fill, new Pen(Res("Line"), 1), Sector(angle - half + 1.2, angle + half - 1.2, G.ToolInner, G.ToolOuter));
-            var ink = active ? Brushes.White : Res("Ink");
+            var ink = active ? Res("OnAccent") : Res("Ink");
             // Symbol und Name übereinander, waagerecht um die Mitte des Segments. Der Name liegt auf der Seite zur Radmitte hin,
             // wo das Segment breiter ist: oben unter dem Symbol, unten über dem Symbol.
             var (iconAt, labelAt) = SegmentSpots(angle);
@@ -323,7 +326,7 @@ public sealed class ToolWheel : FrameworkElement
         }
 
         // Bogenregler für die Strichstärke
-        dc.DrawEllipse(Res("Content"), null, center, G.ArcOuter, G.ArcOuter);
+        dc.DrawEllipse(Res("SurfaceAlt"), null, center, G.ArcOuter, G.ArcOuter);
         if (Writing)
         {
             var kind = _kind!.Value;
@@ -334,13 +337,13 @@ public sealed class ToolWheel : FrameworkElement
                 dc.DrawGeometry(null, new Pen(accent, 8) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, Arc(G.ArcStart, to, G.ArcTrack));
             var thumb = _draggingArc || Hovered(WheelPart.Arc) ? 14 : 12;
             if (Hovered(WheelPart.Arc)) dc.DrawEllipse(Res("Press"), null, Spot(value, G.ArcTrack), 18, 18);
-            dc.DrawEllipse(accent, new Pen(Brushes.White, 3), Spot(value, G.ArcTrack), thumb, thumb);
+            dc.DrawEllipse(accent, new Pen(Res("Surface"), 3), Spot(value, G.ArcTrack), thumb, thumb);
         }
         else dc.DrawGeometry(null, new Pen(Res("Frame"), 8) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, Arc(G.ArcStart, G.ArcEnd, G.ArcTrack));
 
         // Mitte: Werkzeug und Werte
         var centerHovered = Hovered(WheelPart.Center);
-        var centerFill = _press is { Part: WheelPart.Center } ? Res("Press") : _detailsOpen || centerHovered ? Res("AccentTile") : Brushes.White;
+        var centerFill = _press is { Part: WheelPart.Center } ? Res("Press") : _detailsOpen || centerHovered ? Res("AccentTile") : Res("Surface");
         dc.DrawEllipse(centerFill, new Pen(_detailsOpen || centerHovered ? accent : Res("Line"), _detailsOpen || centerHovered ? 2 : 1), center, G.CenterRadius, G.CenterRadius);
         DrawCenter(dc, dpi);
 

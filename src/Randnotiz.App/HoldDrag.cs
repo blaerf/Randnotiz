@@ -532,7 +532,7 @@ internal sealed class DragAdorner : Adorner
             {
                 var back = box;
                 back.Offset(offset, offset);
-                dc.DrawRoundedRectangle(Brushes.White, new Pen(_line, 1.5), back, 8, 8);
+                dc.DrawRoundedRectangle(ThemeManager.Brush("Surface"), new Pen(_line, 1.5), back, 8, 8);
             }
         dc.PushClip(new RectangleGeometry(box, 8, 8));
         dc.DrawRectangle(Brushes.White, null, box);
@@ -547,11 +547,11 @@ internal sealed class DragAdorner : Adorner
     private void DrawBadge(DrawingContext dc, Rect box)
     {
         var text = new FormattedText(_count.ToString(CultureInfo.CurrentCulture), CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), 17, Brushes.White,
+            new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), 17, ThemeManager.Brush("OnAccent"),
             VisualTreeHelper.GetDpi(this).PixelsPerDip);
         var radius = Math.Max(15, text.Width / 2 + 8);
         var center = new Point(box.Right, box.Top);
-        dc.DrawEllipse(_accent, new Pen(Brushes.White, 2), center, radius, 15);
+        dc.DrawEllipse(_accent, new Pen(ThemeManager.Brush("Surface"), 2), center, radius, 15);
         dc.DrawText(text, new Point(center.X - text.Width / 2, center.Y - text.Height / 2));
     }
 }

@@ -27,7 +27,7 @@ internal static class ToolTests
         foreach (var (name, kind) in Buttons.Zip(Enum.GetValues<InkKind>()))
         {
             var button = Find<RadioButton>(editor, name);
-            Check(button.IsEnabled && button.ActualHeight >= 56 && button.ActualWidth >= 56, name + " ist groß genug");
+            Check(button.IsEnabled && button.ActualHeight >= 48 && button.ActualWidth >= 48, name + " ist groß genug");
             Select(editor, name);
             Check(surface.Tool == InkTool.Pen && surface.Kind == kind, name + " schreibt als " + kind);
         }

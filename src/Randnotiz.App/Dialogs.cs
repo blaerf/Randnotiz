@@ -14,7 +14,7 @@ public abstract class LibraryDialog<T> : UserControl
     private readonly StackPanel _content = new();
     /// <summary>Knöpfe, die den Inhalt bearbeiten; sie stehen in einer eigenen Zeile über „Abbrechen“ und „Weiter“.</summary>
     private readonly WrapPanel _tools = new();
-    private readonly WrapPanel _buttons = new() { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
+    private readonly WrapPanel _buttons = new() { HorizontalAlignment = HorizontalAlignment.Right };
 
     /// <summary>Das Ergebnis; der leere Wert heißt: abgebrochen.</summary>
     public Task<T?> Result => _result.Task;
@@ -23,16 +23,22 @@ public abstract class LibraryDialog<T> : UserControl
     {
         Focusable = true;
         FocusVisualStyle = null;
-        var heading = new TextBlock { Text = title, FontSize = 26, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 0, 4, 14) };
-        var panel = new DockPanel();
+        // Aufbau wie ein ContentDialog (ab 0.21.0): Titel und Inhalt oben, Knöpfe in einer abgesetzten Fußzeile.
+        var heading = new TextBlock { Text = title, Style = (Style)Application.Current.FindResource("Subtitle"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 0, 4, 12) };
+        var body = new DockPanel { Margin = new Thickness(20, 24, 20, 16) };
         DockPanel.SetDock(heading, Dock.Top);
-        DockPanel.SetDock(_buttons, Dock.Bottom);
         DockPanel.SetDock(_tools, Dock.Bottom);
-        panel.Children.Add(heading);
-        panel.Children.Add(_buttons);
-        panel.Children.Add(_tools);
-        panel.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, PanningMode = PanningMode.VerticalOnly, Focusable = false, Content = _content });
-        var card = new Border { Style = (Style)Application.Current.FindResource("Card"), Padding = new Thickness(22, 18, 22, 18), Width = width, Child = panel };
+        body.Children.Add(heading);
+        body.Children.Add(_tools);
+        body.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, PanningMode = PanningMode.VerticalOnly, Focusable = false, Content = _content });
+        var footer = new Border { Padding = new Thickness(20, 16, 20, 16), BorderThickness = new Thickness(0, 1, 0, 0), CornerRadius = new CornerRadius(0, 0, 8, 8), Child = _buttons };
+        footer.SetResourceReference(Border.BackgroundProperty, "SurfaceAlt");
+        footer.SetResourceReference(Border.BorderBrushProperty, "CardStroke");
+        var panel = new DockPanel();
+        DockPanel.SetDock(footer, Dock.Bottom);
+        panel.Children.Add(footer);
+        panel.Children.Add(body);
+        var card = new Border { Style = (Style)Application.Current.FindResource("DialogCard"), Width = width, Child = panel };
         // Auf schmalen Fenstern und bei wenig Höhe bleibt der Dialog ganz sichtbar.
         Content = new Grid { Margin = new Thickness(12), Children = { card } };
         card.VerticalAlignment = VerticalAlignment.Center;
@@ -69,7 +75,7 @@ public abstract class LibraryDialog<T> : UserControl
     }
 
     protected void AddParagraph(string text)
-        => AddContent(new TextBlock { Text = text, FontSize = 20, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 0, 4, 8) });
+        => AddContent(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 0, 4, 8) });
 
     /// <summary>Macht ein Element über FindName erreichbar.</summary>
     protected void RegisterPart(string name, object element)
@@ -99,7 +105,7 @@ public sealed class ActionDialog : LibraryDialog<string>
         {
             var button = new Button
             {
-                Name = choice.Id, Content = choice.Label, Tag = Application.Current.FindResource(choice.Icon), MinHeight = 64, FontSize = 20,
+                Name = choice.Id, Content = choice.Label, Tag = Application.Current.FindResource(choice.Icon), MinHeight = 56,
                 HorizontalContentAlignment = HorizontalAlignment.Left,
             };
             button.Click += (_, _) => Finish(choice.Id);
@@ -134,10 +140,11 @@ public sealed class NameDialog : LibraryDialog<string>
     public NameDialog(string title, string name, int maxLength, string confirmLabel, Action<string> apply) : base(title, 780)
     {
         _apply = apply;
-        _name = new TextBox { Text = name, MaxLength = maxLength, FontSize = 24, MinHeight = 64, Padding = new Thickness(10, 4, 10, 4), VerticalContentAlignment = VerticalAlignment.Center };
+        _name = new TextBox { Text = name, MaxLength = maxLength, FontSize = 20, Margin = new Thickness(4, 0, 4, 0) };
         AutomationProperties.SetName(_name, "Name");
         _name.KeyDown += (_, e) => { if (e.Key == Key.Enter) Confirm(); };
-        _problem = new TextBlock { Foreground = (Brush)Application.Current.FindResource("Problem"), FontSize = 18, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 6, 4, 6) };
+        _problem = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 8, 4, 8) };
+        _problem.SetResourceReference(TextBlock.ForegroundProperty, "Problem");
         _name.TextChanged += (_, _) => _problem.Text = "";
         RegisterPart("NameBox", _name);
         RegisterPart("Problem", _problem);
