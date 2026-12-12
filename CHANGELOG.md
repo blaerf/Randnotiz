@@ -2,6 +2,16 @@
 
 Jede Version hat einen Abschnitt. Die Pipeline übernimmt ihn als Text des Releases.
 
+## 0.21.0
+
+- Neues Aussehen im Fluent-Design von Windows 11 (nach dem Mockup in docs/design): ruhigere Flächen, feine Ränder, 4 px und 8 px Ecken, Schrift Segoe UI Variable
+- Helles und dunkles Design: anfangs wie Windows, umschaltbar in Einstellungen › Bedienung › Design (Hell, Dunkel, Wie Windows). Das Blatt bleibt immer weiß
+- Akzentfarbe Windows-Blau statt Grün, auch bei Lineal, Griffen und Lasso-Rahmen
+- Knöpfe 48 px hoch statt 56, weiter gut mit Finger und Stift zu treffen
+- Übersicht: Titel, Suche und Darstellung in einer Zeile; Notizkarten mit Vorschau oben; Unterordner als Karten; Hinweise als Infoleiste
+- Gewähltes Werkzeug mit zarter Akzentfläche und Strich darunter, Navigation mit Strich links; Dialoge mit abgesetzter Knopfzeile
+- Werkzeugleiste und Werkzeugrad sind beide umgestellt. Bedienung und Dateiformat der Notizen unverändert
+
 ## 0.20.0
 
 - Neu zum Ausprobieren: Werkzeugrad statt Werkzeugleiste. Einstellungen › Bedienung › „Werkzeugrad“. Ab der nächsten geöffneten Notiz gibt es keine Werkzeugzeile mehr; Werkzeuge, Farben und Stärken stecken im Rad
